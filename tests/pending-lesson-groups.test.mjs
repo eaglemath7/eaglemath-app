@@ -17,17 +17,23 @@ assert.deepEqual(lessonStatusForStudent({attendance:'present',homework_status:'�
 assert.deepEqual(lessonStatusForStudent({},'s3',{attendance:'absent',homework_status:'미완료',attitude:'집중 도움 필요'}),{attendance:'absent',homework_status:'미완료',attitude:'집중 도움 필요'});
 console.log('PASS: pending lessons are grouped by time and teacher');
 
-// 같은 시작 시각이면 종료 시각과 무관하게 저학년부터, 같은 학년은 가나다순.
-const grades=['초1','초2','초3','초4','초5','초6','중1','중2','중3','고1','고2','고3'];
-const pupils=grades.map((schoolYear,id)=>({id:String(id),schoolYear,name:'나학생'}));
-pupils.push({id:'first',schoolYear:'중1',name:'가학생'},{id:'unknown',name:'가학생'});
-const slots=pupils.map(({id},i)=>({studentId:id,teacherIds:['t1'],period:i%2?'1400-1450':'14:00–16:00'})).reverse();
-slots.push({studentId:'11',period:'보충 9:30–10:00',teacherIds:['t2']});
+const pupils=[
+  {id:'1',name:'나학생',schoolYear:'초1',schoolName:'예시초'},
+  {id:'2',name:'가학생',schoolYear:'고1',schoolName:'예시고'},
+  {id:'3',name:'다학생'}
+];
+const slots=[
+  {studentId:'1',teacherIds:['t1'],period:'1400-1450'},
+  {studentId:'2',teacherIds:['t2'],period:'1800-1900'},
+  {studentId:'2',teacherIds:['t1'],period:'1600-1700'},
+  {studentId:'3',teacherIds:[],period:'1300-1400'}
+];
 const ordered=filters=>compactPendingStudents(slots,pupils,teachers,filters);
-const expected=['0','1','2','3','4','5','first','6','7','8','9','10','11','unknown'];
-assert.deepEqual(ordered({teacher:'t1'}).map(r=>r.studentId),expected);
-assert.deepEqual(ordered().map(r=>r.studentId),['11',...expected.filter(id=>id!=='11')]);
-assert.deepEqual(ordered()[0].periods,['보충 9:30–10:00','1400-1450']);
-assert.deepEqual(ordered()[0].sessions.map(s=>s.period),ordered()[0].periods);
-assert.deepEqual(ordered({period:'14:00–16:00'}).map(r=>r.studentId),['0','2','4','first','6','8','10']);
-console.log('PASS: start time, elementary through high school, then Korean name');
+assert.deepEqual(ordered().map(r=>r.studentId),['2','1','3']);
+assert.deepEqual(ordered()[0].periods,['1600-1700','1800-1900']);
+assert.deepEqual(ordered({query:' 예시  고1 박선생 가학 '}).map(r=>r.studentId),['2']);
+assert.deepEqual(ordered({query:'박선생'})[0].periods,['1800-1900']);
+assert.deepEqual(ordered({teacher:'t1',query:'박선생'}),[]);
+assert.deepEqual(ordered({period:'1400-1450',query:'예시초 김'}).map(r=>r.studentId),['1']);
+assert.deepEqual(ordered({query:'다학'})[0].studentId,'3');
+console.log('PASS: Korean name order and combined journal search');

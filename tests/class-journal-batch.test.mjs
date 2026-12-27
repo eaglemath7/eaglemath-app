@@ -80,6 +80,15 @@ try {
  assert.equal(compactPendingStudents(sessions.map(s=>({studentId:s.student_id,period:s.period,teacherIds:s.teacher_ids})),students,state.teachers,{teacher:'other'}).length,1);
  await click('pending-select-all','');
  assert.match(academy.render('home'),/선택한 3명 일괄 작성/);
+ document.createElement=()=>({content:{querySelector:()=>({})}});
+ const search=value=>dispatch('input',{target:{value,matches:q=>q==='[data-pending-search]',closest:()=>null,nextElementSibling:{replaceWith(){}}}});
+ await search('다른강사');
+ assert.match(academy.render('home'),/선택한 0명 일괄 작성/);
+ assert.match(academy.render('home'),/표시된 1명 상태 저장/);
+ await click('pending-select-all','');
+ assert.match(academy.render('home'),/선택한 1명 일괄 작성/);
+ await search('');
+ assert.match(academy.render('home'),/선택한 0명 일괄 작성/);
  const changeTeacher=async value=>dispatch('change',{target:{value,matches:selector=>selector==='[data-pending-teacher]',closest:()=>null},preventDefault(){}});
  await changeTeacher('other');assert.match(academy.render('home'),/선택한 0명 일괄 작성/);
  await click('pending-select-all','');assert.match(academy.render('home'),/선택한 1명 일괄 작성/);
