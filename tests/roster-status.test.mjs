@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
 import {createAcademy} from '../academy.js';
-import {rosterStatusValues,nextRosterStatus} from '../roster-status.js';
+import {rosterStatusValues,nextRosterStatus,pairedPeriods} from '../roster-status.js';
 assert.deepEqual(rosterStatusValues(),{attendance:'present',homework_status:'완료',attitude:'좋음'});
 assert.deepEqual(rosterStatusValues({attendance:'absent',homework_status:'미완료',attitude:'집중 도움 필요'}),{attendance:'absent',homework_status:'미완료',attitude:'집중 필요'});
 assert.equal(nextRosterStatus('attendance','absent'),'present');
 assert.equal(nextRosterStatus('attitude','보통'),'집중 필요');
+const pair=['1600-1650','1700-1750'];
+const pairInput=pair.map(period=>({period,studentId:'b',lessonType:'개별지도',teacherIds:['t']}));
+for(const p of pair)assert.deepEqual(pairedPeriods([...pairInput].reverse(),'b',p),pair);
+for(const exception of [{period:'1400-1450'},{teacherIds:['other']},{lessonType:'정규'},{studentId:'a'}]){
+ assert.deepEqual(pairedPeriods([pairInput[0],{...pairInput[1],...exception}],'b',pair[0]),[pair[0]]);
+}
 const original={document:globalThis.document,setInterval:globalThis.setInterval,localStorage:globalThis.localStorage,alert:globalThis.alert};
 const listeners=new Map();globalThis.document={addEventListener:(type,fn)=>listeners.set(type,[...(listeners.get(type)||[]),fn]),querySelector:()=>null,querySelectorAll:()=>[]};
 globalThis.setInterval=()=>0;globalThis.localStorage={getItem:()=>null};globalThis.alert=()=>{};
@@ -34,5 +40,30 @@ try{
  const draft=records.find(i=>i.id==='old');assert.equal(draft.body.content,'기존 개별 내용');assert.equal(draft.body.assignment,'기존 과제');assert.equal(draft.body.attendance,'absent');assert.equal(draft.body.homework_status,'미완료');
  const attendance=records.find(i=>i.kind==='attendance'&&i.student_id==='b');assert.equal(attendance.status,'present');assert.equal(attendance.body.attitude,'집중 필요');assert.equal(attendance.body.homework_status,'완료');assert.equal(records.filter(i=>i.kind==='attendance'&&i.student_id==='b').length,1);
  await academy.load();assert.match(academy.render('home'),/집중 필요/);assert(!academy.render('home').includes('ac-roster-unsaved">변경됨'));
+ sessions.splice(0,sessions.length,...pair.map(period=>({student_id:'b',period,teacher_ids:['t'],lesson_type:'개별지도'})));
+ records.push({id:'partner',kind:'attendance',student_id:'b',day,status:'present',body:{period:pair[1],attitude:'보통',homework_status:'일부'},updated_at:'v1'});
+ await academy.load();await filter('');
+ html=academy.render('home');
+ assert.equal((html.match(/data-ac="pending-status"/g)||[]).length,5,'one attendance plus homework and attitude for both periods');
+ assert.match(html,/16:00–17:50 연속/);
+ for(const p of pair){
+   await filter(p);
+   html=academy.render('home');assert.match(html,/전체 선택 \(1\)/);assert.match(html,/16:00–17:50 연속/);
+ }
+ await filter(pair[0]);
+ await click('pending-status',JSON.stringify(['b',pair[0],'attendance']));
+ await filter(pair[1]);assert.match(academy.render('home'),/연속 · 지각/);
+ await filter(pair[0]);await click('pending-status-save');
+ const forPeriod=p=>records.find(i=>i.kind==='attendance'&&i.student_id==='b'&&i.body.period===p);
+ assert.deepEqual(pair.map(p=>forPeriod(p).status),['late','late']);
+ assert.deepEqual(forPeriod(pair[1]).body,{period:pair[1],attitude:'보통',homework_status:'일부'});
+ await filter(pair[1]);await click('pending-status',JSON.stringify(['b',pair[1],'attendance']));await click('pending-status-save');
+ assert.deepEqual(pair.map(p=>forPeriod(p).status),['absent','absent']);
+ await filter('');await click('pending-status',JSON.stringify(['b',pair[0],'attendance']));await click('pending-status-save');
+ assert.deepEqual(pair.map(p=>forPeriod(p).status),['present','present']);
+ assert.equal(publishes,0);
+ await click('period',pair[1]);await click('attendance','b:late');
+ assert.deepEqual(pair.map(p=>forPeriod(p).status),['late','late']);
+ assert.equal(forPeriod(pair[1]).body.attitude,'보통');
  console.log('PASS: defaults without writes, cycle controls, existing exceptions/content, filtered period scope, partial failure retry, optimistic concurrency, reload persistence and no publication');
 }finally{for(const [key,value] of Object.entries(original))if(value===undefined)delete globalThis[key];else globalThis[key]=value;}
