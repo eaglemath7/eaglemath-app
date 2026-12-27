@@ -1,4 +1,4 @@
-import { rosterStatusValues, nextRosterStatus, rosterStatusLabel } from './roster-status.js?v=1';
+import { rosterStatusValues, nextRosterStatus, rosterStatusLabel, pairedPeriods } from './roster-status.js?v=2';
 import { createPhotoClassJournal } from './photo-class-journal.js?v=4';
 import { homeworkOverview, parentConversation, previousHomework } from './journal-workflow.js?v=1';
 import { lessonTime } from './lesson-time.js?v=1';
@@ -290,7 +290,12 @@ export function createAcademy({ db, context, refresh, legacyHome, legacyStudent,
     return [['교재·단원',[b.material,b.unit].filter(Boolean).join(' · ')],['페이지·문항',[b.pages,b.worksheets].filter(Boolean).join(' · ')],['공부한 내용',b.content],['알게 된 것',b.learned],['과제',b.assignment],['느낀 점',b.feeling],['피드백',b.feedback]].filter(([,v])=>v).map(([k,v])=>`<p><b>${k}</b> ${h(v)}</p>`).join('')||'<p class="muted">작성된 내용이 없습니다.</p>';
   }
   function pendingRows(){
-    return compactPendingStudents(pendingLessonSessions(lessonStudents(),items,c().state.records||[],day),c().state.students,c().state.teachers,{teacher:pendingTeacher,period:pendingPeriod});
+    const available=pendingLessonSessions(lessonStudents(),items,c().state.records||[],day);
+    const list=compactPendingStudents(available,c().state.students,c().state.teachers,{teacher:pendingTeacher,period:pendingPeriod});
+    for(const row of list){
+      row.attendancePeriods=new Map(row.periods.map(p=>[p,pairedPeriods(available,row.studentId,p)]));
+    }
+    return list;
   }
   const statusKey=(id,p,d=day)=>JSON.stringify([d,id,p]);
   function pendingStatusValues(id,p,d=day){
@@ -298,28 +303,66 @@ export function createAcademy({ db, context, refresh, legacyHome, legacyStudent,
     const attendance=rows('attendance').find(i=>i.student_id===id&&i.day===d&&i.body.period===p);
     return {...rosterStatusValues(draft?.body,attendance),...pendingStatusEdits.get(statusKey(id,p,d))};
   }
+  function pairLabel(periods){
+    return lessonTime(periods[0]).slice(0,5)+'–'+lessonTime(periods[1]).slice(-5)+' 연속';
+  }
+  function updatePending(id,p,key,value){
+    const k=statusKey(id,p);
+    pendingStatusEdits.set(k,{...pendingStatusEdits.get(k),[key]:value});
+  }
+  async function saveAttendanceOnly(id,p,d,status){
+    const old=rows('attendance').find(i=>i.student_id===id&&i.day===d&&i.body.period===p);
+    if(old?.status!==status)await save({...old,id:old?.id||requestId('attendance:'+id+':'+d+':'+p),kind:'attendance',student_id:id,day:d,status,body:{...old?.body,period:p}});
+    const draft=rows('lesson_draft').find(i=>i.student_id===id&&i.day===d&&i.body.period===p&&i.status==='draft');
+    if(draft&&draft.body.attendance!==status)await save({...draft,body:{...draft.body,attendance:status}});
+    const k=statusKey(id,p,d),edit=pendingStatusEdits.get(k);
+    if(edit){
+      delete edit.attendance;
+      if(!Object.keys(edit).length)pendingStatusEdits.delete(k);
+    }
+  }
   function pendingStatusControls(row){return '<div class="ac-roster-statuses">'+row.sessions.map(session=>{
     const values=pendingStatusValues(row.studentId,session.period),changed=pendingStatusEdits.has(statusKey(row.studentId,session.period));
+    const linked=row.attendancePeriods.get(session.period);
+    const paired=linked.length===2;
+    const hideAttendance=paired&&row.periods.includes(linked[0])&&session.period===linked[1];
+    const mixed=paired&&linked.some(p=>pendingStatusValues(row.studentId,p).attendance!==values.attendance);
     return '<div class="ac-roster-status-line">'+(row.sessions.length>1?'<small>'+h(lessonTime(session.period))+'</small>':'')+Object.entries(values).map(([key,value])=>{
-      const label=rosterStatusLabel(key,value),normal=value===({attendance:'present',homework_status:'완료',attitude:'좋음'})[key];
+      if(key==='attendance'&&hideAttendance)return '';
+      const joint=key==='attendance'&&paired;
+      const label=joint?pairLabel(linked)+' · '+(mixed?'출결 다름':rosterStatusLabel(key,value)):rosterStatusLabel(key,value);
+      const normal=!(joint&&mixed)&&value===({attendance:'present',homework_status:'완료',attitude:'좋음'})[key];
       return '<button type="button" class="ac-roster-status '+(normal?'is-normal':value===({attendance:'late',homework_status:'일부',attitude:'보통'})[key]?'is-middle':'is-bad')+'" data-ac="pending-status" data-id="'+h(JSON.stringify([row.studentId,session.period,key]))+'" aria-label="'+h(name(row.studentId)+' '+lessonTime(session.period)+' '+label+' · 눌러 변경')+'">'+h(label)+'</button>';
     }).join('')+(changed?'<small class="ac-roster-unsaved" title="변경됨 · 저장 전" aria-label="변경됨 · 저장 전">●</small>':'')+'</div>';
   }).join('')+'</div>';}
   async function savePendingStatusRows(){
     if(!staff())return;
-    const targets=pendingRows().flatMap(row=>row.sessions.map(s=>({id:row.studentId,period:s.period,values:pendingStatusValues(row.studentId,s.period)})));
+    const targets=pendingRows().flatMap(row=>{
+      const id=row.studentId;
+      const result=row.periods.map(p=>({id,period:p,values:pendingStatusValues(id,p)}));
+      // 한 교시만 검색했을 때도 출결만 연결하고 다른 교시의 과제·태도는 건드리지 않는다.
+      for(const [p,linked] of row.attendancePeriods){
+        const partner=linked.find(other=>!row.periods.includes(other));
+        if(!partner)continue;
+        const status=pendingStatusValues(id,p).attendance;
+        if(status===pendingStatusValues(id,partner).attendance)
+          result.push({id,period:partner,values:{attendance:status},attendanceOnly:true});
+      }
+      return result;
+    });
     if(!targets.length)return;
     const forDay=day,forUser=uid();busy=true;pendingStatusMessage='상태를 저장하는 중…';refresh();let done=0;const errors=[];
     try{for(const target of targets){
       if(uid()!==forUser)break;
       const {id,period:p,values}=target,key=statusKey(id,p,forDay);
       try{
+        if(target.attendanceOnly){await saveAttendanceOnly(id,p,forDay,values.attendance);done++;continue;}
         const existing=rows('attendance').find(i=>i.student_id===id&&i.day===forDay&&i.body.period===p);
         await save({...existing,id:existing?.id||requestId('attendance:'+id+':'+forDay+':'+p),kind:'attendance',student_id:id,day:forDay,status:values.attendance,body:{...existing?.body,period:p,attitude:values.attitude,homework_status:values.homework_status}});
         const draft=rows('lesson_draft').find(i=>i.student_id===id&&i.day===forDay&&i.body.period===p&&i.status==='draft');
         if(draft)await save({...draft,body:{...draft.body,...values}});
         pendingStatusEdits.delete(key);done++;
-      }catch(err){pendingStatusEdits.set(key,values);errors.push(name(id)+': '+err.message);}
+      }catch(err){pendingStatusEdits.set(key,{...pendingStatusEdits.get(key),...values});errors.push(name(id)+': '+err.message);}
     }
     if(uid()===forUser)pendingStatusMessage=done+'건 상태 저장 완료'+(errors.length?' · 실패 '+errors.length+'건: '+errors.join(' / '):' · 알림장 게시는 별도입니다.');
     }finally{busy=false;refresh();}
@@ -391,8 +434,9 @@ export function createAcademy({ db, context, refresh, legacyHome, legacyStudent,
       const prior=previousHomework(items,c().state.records,id,day);
       const hw=rows('homework').filter(i=>i.student_id===id&&i.day<day).sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];
       const ref=findLessonReflection(items,id,day,period);
+      const linked=pairedPeriods(lessonStudents(),id,period);
       const att=rows('attendance').find(i=>i.student_id===id&&i.day===day&&i.body.period===period);
-      return `<article class="panel ac-student-row"><div class="ac-student-summary"><label class="ac-check"><input type="checkbox" data-ac-select="${id}" ${selected.has(id)?'checked':''} /><strong>${h(s.name)}</strong><small>${h(s.schoolYear||'')}</small></label><div class="ac-prior"><small>직전 과제 ${h(prior.day)}</small><span>${h(prior.text)}</span>${hw?`${badge(hw.status)} ${btn('사진·검사','homework',hw.id)}`:''}</div><div class="ac-student-actions">${att?badge(({present:'출석',late:'지각',absent:'결석'})[att.status]||att.status):''}${btn('학습기록','history',id)}</div></div><details class="ac-student-details"><summary>☰ 출결 · 학습 기록${ref?' · '+h(({submitted:'확인 대기',approved:'승인',returned:'수정 요청'})[ref.status]||ref.status):''}</summary><div class="ac-row-grid"><div><small>출결</small><div class="toolbar">${[['present','출석'],['late','지각'],['absent','결석']].map(([v,t])=>btn(t,'attendance',id+':'+v,att?.status===v?'primary':'')).join('')}</div></div><div><small>수업태도</small>${btn(att?.body.attitude||'기록하기','attitude',id)}</div><div><small>오늘 학습 리마인드</small>${ref?badge(ref.status):'미제출'} ${ref?btn('내용 확인','reflection-review',ref.id):''}</div></div></details></article>`;
+      return `<article class="panel ac-student-row"><div class="ac-student-summary"><label class="ac-check"><input type="checkbox" data-ac-select="${id}" ${selected.has(id)?'checked':''} /><strong>${h(s.name)}</strong><small>${h(s.schoolYear||'')}</small></label><div class="ac-prior"><small>직전 과제 ${h(prior.day)}</small><span>${h(prior.text)}</span>${hw?`${badge(hw.status)} ${btn('사진·검사','homework',hw.id)}`:''}</div><div class="ac-student-actions">${att?badge(({present:'출석',late:'지각',absent:'결석'})[att.status]||att.status):''}${btn('학습기록','history',id)}</div></div><details class="ac-student-details"><summary>☰ 출결 · 학습 기록${ref?' · '+h(({submitted:'확인 대기',approved:'승인',returned:'수정 요청'})[ref.status]||ref.status):''}</summary><div class="ac-row-grid"><div><small>출결${linked.length===2?' · '+h(pairLabel(linked)):''}</small><div class="toolbar">${[['present','출석'],['late','지각'],['absent','결석']].map(([v,t])=>btn(t,'attendance',id+':'+v,att?.status===v?'primary':'')).join('')}</div></div><div><small>수업태도</small>${btn(att?.body.attitude||'기록하기','attitude',id)}</div><div><small>오늘 학습 리마인드</small>${ref?badge(ref.status):'미제출'} ${ref?btn('내용 확인','reflection-review',ref.id):''}</div></div></details></article>`;
     }).join('')||empty('이 날짜에 배정된 수업이 없습니다. 기존 시간표 관리에서 배정을 확인해주세요.')}</div><section class="panel"><h3>알림장 초안·게시 현황</h3>${rows('lesson_draft').filter(i=>i.day===day).map(i=>`<div class="ac-line"><span>${h(name(i.student_id))} ${badge(i.status)}</span>${btn('수정·게시','edit-lesson',i.id)}</div>`).join('')||empty('아직 작성된 알림장이 없습니다.')}</section>`;
   }
   function learningHistory(id){
@@ -660,7 +704,11 @@ export function createAcademy({ db, context, refresh, legacyHome, legacyStudent,
       if(a==='pending-status'){
         if(!staff())return;const [sid,p,key]=JSON.parse(id),row=pendingRows().find(r=>r.studentId===sid&&r.sessions.some(s=>s.period===p));
         if(!row||!['attendance','homework_status','attitude'].includes(key))return;
-        const values=pendingStatusValues(sid,p);values[key]=nextRosterStatus(key,values[key]);pendingStatusEdits.set(statusKey(sid,p),values);pendingStatusMessage='상태 변경은 아직 저장되지 않았습니다.';refresh();return;
+        const linked=key==='attendance'?row.attendancePeriods.get(p):[p];
+        const current=pendingStatusValues(sid,p)[key];
+        const next=linked.some(other=>pendingStatusValues(sid,other)[key]!==current)?'present':nextRosterStatus(key,current);
+        for(const other of linked)updatePending(sid,other,key,next);
+        pendingStatusMessage='상태 변경은 아직 저장되지 않았습니다.';refresh();return;
       }
       if(a==='pending-status-save'){await savePendingStatusRows();return;}
       if(a==='pending-select-all'){pendingRows().forEach(row=>pendingSelection.add(row.studentId));refresh();return;}
@@ -807,7 +855,16 @@ export function createAcademy({ db, context, refresh, legacyHome, legacyStudent,
       if(mutations.includes(a)){
         busy=true;b.disabled=true;
         if(a.startsWith('task-')){const ss=['todo','doing','done'];await moveTask(i.id,a==='task-complete'?'done':ss[ss.indexOf(i.status)+(a==='task-next'?1:-1)]);}
-        if(a==='attendance'){const [sid,st]=id.split(':');const old=rows('attendance').find(r=>r.student_id===sid&&r.day===day&&r.body.period===period);await save({...old,kind:'attendance',student_id:sid,day,status:st,body:{...old?.body,period}});}
+        if(a==='attendance'){
+          const [sid,st]=id.split(':'),forDay=day;
+          const linked=pairedPeriods(lessonStudents(),sid,period);
+          if(linked.length===2){
+            for(const p of linked)await saveAttendanceOnly(sid,p,forDay,st);
+          }else{
+            const old=rows('attendance').find(r=>r.student_id===sid&&r.day===forDay&&r.body.period===period);
+            await save({...old,kind:'attendance',student_id:sid,day:forDay,status:st,body:{...old?.body,period}});
+          }
+        }
         if(a==='clinic')await save({...i,body:{...i.body,clinic:true}});
         if(a==='claim')await save({...i,assignee_id:uid(),status:'answering'});
         if(a==='resolve')await save({...i,status:'resolved'});
@@ -947,12 +1004,22 @@ export function createAcademy({ db, context, refresh, legacyHome, legacyStudent,
             const assessments=rows('assessment').filter(r=>r.student_id===sid&&r.day===lessonDay).map(r=>`${r.title}: ${r.body.score}/${r.body.total} (${r.body.percent}%)`).join('\n');
             const attendance=rows('attendance').find(a=>a.student_id===sid&&a.day===lessonDay&&a.body.period===lessonPeriod);
             const linked=old||rows('lesson_draft').find(x=>x.student_id===sid&&x.day===lessonDay&&x.status==='draft'&&(reflection?x.body.reflection_id===reflection.id:x.body.period===lessonPeriod));
-            const statusValues=lessonStatusForStudent(d,sid,pendingStatusValues(sid,lessonPeriod,lessonDay));
+            const priorStatus=pendingStatusValues(sid,lessonPeriod,lessonDay);
+            const statusValues=lessonStatusForStudent(d,sid,priorStatus);
             const common=!bulk&&ids.length===1?d:Object.fromEntries(Object.entries(d).filter(([key,v])=>!key.includes(':')&&String(v).trim()));
             const individual=d['individual:'+sid]==='on'?Object.fromEntries(['content','assignment','parent_message'].map(key=>[key,d[key+':'+sid]||'']).filter(([,value])=>value.trim())):{};
             const lessonBody=bulk?mergeClassLessonBody(common,linked?.body,reflection?.body,individual):{...reflectionLessonBody(reflection?.body),...linked?.body,...common};
             const body={...lessonBody,...statusValues,period:lessonPeriod,reflection_id:reflection?.id||null,reflection:reflection?.body||null,assessments};
             if(statusValues.attendance||statusValues.attitude){await save({...attendance,id:attendance?.id||requestId('attendance:'+sid+':'+lessonDay+':'+lessonPeriod),kind:'attendance',student_id:sid,day:lessonDay,status:statusValues.attendance||attendance?.status||'unmarked',body:{...attendance?.body,period:lessonPeriod,attitude:statusValues.attitude||attendance?.body.attitude||'',homework_status:statusValues.homework_status||attendance?.body.homework_status||''}});}
+            if(lessonDay===day&&statusValues.attendance){
+              const pending=pendingLessonSessions(lessonStudents(),items,c().state.records||[],day);
+              const partner=pairedPeriods(pending,sid,lessonPeriod).find(p=>p!==lessonPeriod);
+              if(partner&&!targets.some(t=>t.studentId===sid&&t.period===partner)){
+                const other=pendingStatusValues(sid,partner).attendance;
+                if(other===statusValues.attendance||statusValues.attendance!==priorStatus.attendance)
+                  await saveAttendanceOnly(sid,partner,lessonDay,statusValues.attendance);
+              }
+            }
             const saved=await save({...linked,id:linked?.id||requestId('lesson:'+sid+':'+lessonDay+':'+lessonPeriod),kind:'lesson_draft',student_id:sid,title:d.title,day:old?.day||day,status:'draft',audience:'staff',body});
             const plan=rows('class_plan').find(p=>p.student_id===sid&&p.day===saved.day&&p.body.period===lessonPeriod);
             await save({...plan,id:plan?.id||requestId('plan:'+sid+':'+saved.day+':'+lessonPeriod),kind:'class_plan',student_id:sid,title:d.title,day:saved.day,status:'shared',body:{period:lessonPeriod,material:body.material,unit:body.unit,content:body.content,assignment:body.assignment}});
