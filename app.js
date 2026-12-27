@@ -528,6 +528,7 @@ function render() {
     <div class="app-shell">
       ${renderTopbar()}
       <main class="main ${wideView && !familyOnly ? "wide" : ""}">
+        ${route === "home" ? academyHomeLink() : ""}
         ${renderRoute()}
       </main>
       ${modal ? renderModal() : ""}
@@ -545,10 +546,15 @@ function ensureGlobalListeners() {
   listenersReady = true;
 }
 
+function academyHomeLink() {
+  return `<a class="academy-home-link" href="https://xn--iq1bz5i14hba957v.kr/" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M4.5 10v10a1 1 0 0 0 1 1H19a1 1 0 0 0 1-1V10" fill="white"/><path d="M16 6V3h3v6" fill="currentColor"/><path d="M1.5 11 12 2.5 22.5 11" stroke-width="2.6"/><path d="M10 21v-7h4v7" fill="#ffc44b"/></svg>독수리수학 홈페이지 ↗</a>`;
+}
+
 function renderLogin() {
   return `
     <main class="login-page">
       <section class="login-box">
+        ${academyHomeLink()}
         <img class="login-logo" src="./logo.png" alt="독수리수학 로고" />
         <h1 class="login-title">수학이 너희를 자유케하리라</h1>
         <p class="login-subtitle">${{teacher:"원장·강사 로그인",student:"학생 로그인",parent:"학부모 로그인"}[portal] || "독수리수학 학습 알림장"}</p>
