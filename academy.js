@@ -25,11 +25,19 @@ export function mergeMakeupSlots(events,day) {
   }
   return [...slots.values()].sort((a,b)=>a.start.localeCompare(b.start)||a.end.localeCompare(b.end)).map(slot=>({type:'보충',startDate:day,title:[...slot.titles].join(' · '),sources:slot.sources,note:JSON.stringify({version:1,start:slot.start,end:slot.end,studentIds:[...slot.studentIds]})}));
 }
+const gradeOrder=['초1','초2','초3','초4','초5','초6','중1','중2','중3','고1','고2','고3'];
+function gradeRank(grade) {
+  const index=gradeOrder.indexOf(grade);
+  return index<0?gradeOrder.length:index;
+}
+function compareStudents(a,b) {
+  return gradeRank(a?.schoolYear)-gradeRank(b?.schoolYear)
+    || (a?.name||'').localeCompare(b?.name||'','ko');
+}
 export function makeupGroups(ids,students) {
-  const order=['초1','초2','초3','초4','초5','초6','중1','중2','중3','고1','고2','고3'];
   const groups=new Map();
   for(const id of new Set(ids)){const st=students.find(s=>s.id===id);const grade=st?.schoolYear||'학년 미입력';if(!groups.has(grade))groups.set(grade,[]);groups.get(grade).push(st?.name||'삭제된 학생');}
-  return [...groups].sort(([a],[b])=>(order.indexOf(a)<0?99:order.indexOf(a))-(order.indexOf(b)<0?99:order.indexOf(b))).map(([grade,names])=>({grade,names:names.sort((a,b)=>a.localeCompare(b,'ko'))}));
+  return [...groups].sort(([a],[b])=>gradeRank(a)-gradeRank(b)).map(([grade,names])=>({grade,names:names.sort((a,b)=>a.localeCompare(b,'ko'))}));
 }
 export function findLessonReflection(items, studentId, day, period, sourceId='') {
   const list=items.filter(r=>r.kind==='reflection'&&r.student_id===studentId&&r.day===day&&r.status!=='draft');
@@ -67,12 +75,15 @@ export function pendingLessonSessions(sessions, items, legacy, day) {
       && !legacy.some(r=>!r.hidden&&!r.isDraft&&r.lessonDate===day&&r.period===session.period&&r.studentIds?.includes(session.studentId));
   });
 }
+function startMinutes(value) {
+  const match=String(value||'').match(/(?:^|\D)(\d{1,2}):?(\d{2})\s*[-~–]/);
+  return match?Number(match[1])*60+Number(match[2]):Number.MAX_SAFE_INTEGER;
+}
+function comparePeriods(a,b) {
+  return startMinutes(a)-startMinutes(b)||String(a).localeCompare(String(b),'ko');
+}
 export function pendingLessonGroups(sessions, teachers=[]) {
   const teacherName=id=>teachers.find(t=>t.id===id)?.name||'미배정';
-  const timeKey=value=>{
-    const match=String(value||'').match(/(?:^|\D)(\d{1,2}):?(\d{2})\s*[-~–]/);
-    return match?Number(match[1])*60+Number(match[2]):Number.MAX_SAFE_INTEGER;
-  };
   const periods=new Map();
   for(const session of sessions){
     const period=session.period||'시간 미입력';
@@ -83,21 +94,26 @@ export function pendingLessonGroups(sessions, teachers=[]) {
     periods.get(period).get(key).sessions.push(session);
   }
   return [...periods].map(([period,groups])=>({period,teacherGroups:[...groups.values()].sort((a,b)=>a.teacherNames.join(' · ').localeCompare(b.teacherNames.join(' · '),'ko'))}))
-    .sort((a,b)=>timeKey(a.period)-timeKey(b.period)||String(a.period).localeCompare(String(b.period),'ko'));
+    .sort((a,b)=>comparePeriods(a.period,b.period));
 }
 export function compactPendingStudents(sessions, students=[], teachers=[], filters={}) {
   const rows=new Map();
   for(const session of sessions){
     if(filters.period&&session.period!==filters.period)continue;
     if(filters.teacher&&(filters.teacher==='unassigned'?(session.teacherIds||[]).length:!(session.teacherIds||[]).includes(filters.teacher)))continue;
-    if(!rows.has(session.studentId))rows.set(session.studentId,{studentId:session.studentId,sessions:[],periods:[],teacherIds:[]});
+    if(!rows.has(session.studentId))rows.set(session.studentId,{studentId:session.studentId,sessions:[],teacherIds:[]});
     const row=rows.get(session.studentId);
     if(row.sessions.some(s=>s.period===session.period))continue;
-    row.sessions.push(session);row.periods.push(session.period);
+    row.sessions.push(session);
     row.teacherIds=[...new Set([...row.teacherIds,...session.teacherIds||[]])];
   }
-  return [...rows.values()].map(row=>({...row,student:students.find(s=>s.id===row.studentId),teacherNames:row.teacherIds.map(id=>teachers.find(t=>t.id===id)?.name||'미배정')}))
-    .sort((a,b)=>String(a.periods[0]).localeCompare(String(b.periods[0]))||String(a.student?.name||'').localeCompare(String(b.student?.name||''),'ko'));
+  const byId=new Map(students.map(student=>[student.id,student]));
+  return [...rows.values()].map(row=>{
+    row.sessions.sort((a,b)=>comparePeriods(a.period,b.period));
+    row.periods=row.sessions.map(session=>session.period);
+    return {...row,student:byId.get(row.studentId),teacherNames:row.teacherIds.map(id=>teachers.find(t=>t.id===id)?.name||'미배정')};
+  }).sort((a,b)=>startMinutes(a.periods[0])-startMinutes(b.periods[0])
+    || compareStudents(a.student,b.student));
 }
 export function lessonStatusForStudent(data, studentId, existing={}) {
   const value=key=>data[`${key}:${studentId}`]||data[key]||existing[key]||'';
@@ -320,7 +336,7 @@ export function createAcademy({ db, context, refresh, legacyHome, legacyStudent,
     if(!staff())return '';
     const sessions=pendingLessonSessions(lessonStudents(),items,c().state.records||[],day),list=pendingRows();
     const teacherIds=[...new Set(sessions.flatMap(s=>s.teacherIds||[]))];
-    const periods=[...new Set(sessions.map(s=>s.period))];
+    const periods=[...new Set(sessions.map(s=>s.period))].sort(comparePeriods);
     return `<section class="panel ac-pending-lessons ac-pending-compact"><div class="between"><h3>📝 알림장 작성할 학생 <span class="badge">${new Set(sessions.map(s=>s.studentId)).size}명</span></h3><small>${h(day)}</small></div><div class="ac-pending-tools">${['admin','deputy','teacher'].includes(c().session?.role)?btn('📷 종이 일지 사진','photo-class'):''}<select data-pending-teacher aria-label="담당 선생님 선택">${opts([['','선생님 전체'],...teacherIds.map(id=>[id,teacher(id)]),['unassigned','담당 미배정']],pendingTeacher)}</select><select data-pending-period aria-label="수업시간 선택">${opts([['','시간 전체'],...periods.map(p=>[p,lessonTime(p)])],pendingPeriod)}</select>${btn(`전체 선택 (${list.length})`,'pending-select-all')}${pendingSelection.size?btn('선택 해제','pending-select-clear'):''}<button type="button" class="primary" data-ac="pending-selected-lesson" ${pendingSelection.size?'':'disabled'}>선택한 ${pendingSelection.size}명 일괄 작성</button></div><div class="ac-roster-status-toolbar"><small>기본: 출석 · 과제 완료 · 집중 좋음 / 누르면 변경</small><button type="button" data-ac="pending-status-save" class="primary" ${busy||!list.length?'disabled':''}>표시된 ${list.length}명 상태 저장</button></div><p class="ac-roster-save-status" role="status">${h(pendingStatusMessage||'확인 후 상태 저장을 눌러주세요.')}</p><div class="ac-pending-roster">${list.map(row=>{
       const checked=pendingSelection.has(row.studentId),draft=rows('lesson_draft').some(i=>i.student_id===row.studentId&&i.day===day&&row.periods.includes(i.body.period));
       return `<div class="ac-pending-row ${checked?'is-selected':''}"><label class="ac-pending-name"><input type="checkbox" data-pending-select="${h(row.studentId)}" aria-label="${h(name(row.studentId))} 선택" ${checked?'checked':''}/><strong>${h(name(row.studentId))}</strong><small>${h(row.student?.schoolYear||'')}</small></label><div class="ac-pending-meta"><span class="ac-pending-period">${row.periods.map(p=>h(lessonTime(p))).join(' · ')}</span><small class="ac-pending-owner">${h(row.teacherNames.join(' · ')||'미배정')}</small></div>${pendingStatusControls(row)}${btn(draft?'이어서':'작성','pending-student-lesson',row.studentId,'ac-pending-write')}</div>`;
@@ -366,10 +382,12 @@ export function createAcademy({ db, context, refresh, legacyHome, legacyStudent,
     return `<section class="panel"><h3>오늘의 수업</h3>${list.map(s=>{const own=rows('reflection').find(r=>r.student_id===current()&&r.day===date()&&r.body.period===s.period);return `<div class="ac-line"><span><strong>${h(s.period.replace(/보충/g,'수업'))}</strong>${badge(lessonSessionStatus(parent(),own,rows('lesson').some(i=>i.student_id===current()&&i.day===date()&&i.status==='published'&&i.body.period===s.period)))}</span>${!parent()?btn(own?'세 줄 학습 정리 확인':'세 줄 학습 정리 쓰기','reflection-session',s.period):''}</div>`;}).join('')}</section>`;
   }
   function classView(){
-    const schedules=classLessonStudents();const periods=[...new Set(schedules.map(s=>s.period))];if(!periods.includes(period))period=periods[0]||'';
-    const ids=[...new Set(schedules.filter(s=>s.period===period).map(s=>s.studentId))];
+    const schedules=classLessonStudents();const periods=[...new Set(schedules.map(s=>s.period))].sort(comparePeriods);if(!periods.includes(period))period=periods[0]||'';
+    const byId=new Map(c().state.students.map(student=>[student.id,student]));
+    const ids=[...new Set(schedules.filter(s=>s.period===period).map(s=>s.studentId))]
+      .sort((a,b)=>compareStudents(byId.get(a),byId.get(b)));
     return `${toolbar('오늘 수업','직전 과제를 확인하고, 같은 진도 학생은 함께 기록하세요.',`${btn('주간 일지 출력','weekly-print')}<input type="date" data-ac-date value="${day}" />`)}${statusNotice()}${pendingLessonQueue()}${reflectionQueue()}${classTeacherFilter()}<div class="tabs">${periods.map(p=>btn(h(lessonTime(p)),'period',p,p===period?'primary':'')).join('')||empty('선택한 강사의 오늘 수업이 없습니다.')}</div><div class="ac-selection"><span>${selected.size}명 선택</span>${btn('현재 반 전체 알림장','class-bulk-lesson','','primary')}${btn('현재 시간 전체 선택','select-class')}${btn('선택 해제','clear')}${btn('선택 학생 알림장','bulk-lesson')}${btn('과제 출제','assign')}${btn('단원평가 기록','assessment-batch')}</div><div class="ac-student-list">${ids.map(id=>{
-      const s=c().state.students.find(x=>x.id===id);if(!s)return '';
+      const s=byId.get(id);if(!s)return '';
       const prior=previousHomework(items,c().state.records,id,day);
       const hw=rows('homework').filter(i=>i.student_id===id&&i.day<day).sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];
       const ref=findLessonReflection(items,id,day,period);
