@@ -1,6 +1,6 @@
 import { authPassword } from './auth-password.js?v=1';
 import { verifyRecordWriter } from './record-auth.js?v=1';
-import { createAcademy } from "./academy.js?v=67";
+import { createAcademy } from "./academy.js?v=68";
 import { enableMobileShell } from './mobile-shell.js?v=1';
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -1686,7 +1686,14 @@ function renderIndividualRecordFields(studentIds, record = {}, existingByStudent
 function renderQuickRecordModal() {
   const query = modal.query || "";
   const lessonDate = modal.lessonDate || todayIso();
-  const found = toList(state.students).filter(s => s.active && (`${s.name} ${s.loginId} ${s.parentPhone} ${s.parent2Phone} ${s.studentPhone}`).includes(query)).slice(0, 12);
+  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const found = toList(state.students).filter(s => {
+    if (!s.active) return false;
+    const names = toList(state.schedules).filter(slot => slot.studentId === s.id)
+      .flatMap(slot => toList(slot.teacherIds)).map(id => state.teachers.find(t => t.id === id)?.name);
+    const text = [s.name, s.schoolName, s.schoolYear, ...names, s.loginId, s.parentPhone, s.parent2Phone, s.studentPhone].join(" ").toLowerCase();
+    return tokens.every(token => text.includes(token));
+  }).sort((a,b) => a.name.localeCompare(b.name, "ko"));
   return `
     <div class="stack">
       <div class="between">
@@ -1698,8 +1705,9 @@ function renderQuickRecordModal() {
         <span class="badge">${selectedStudents.size}명 선택됨</span>
       </div>
       <label>수업 날짜 <input type="date" data-action="selectQuickRecordDate" value="${lessonDate}" max="${todayIso()}" /></label>
-      <input data-action="searchStudent" value="${escapeHtml(query)}" placeholder="학생 이름, 아이디, 전화번호로 검색" autofocus />
-      <div class="student-picker">
+      <input data-action="searchStudent" value="${escapeHtml(query)}" placeholder="이름·학교·학년·담임·아이디·전화번호 검색" autofocus />
+      <div class="student-picker" style="max-height:40vh;overflow:auto">
+        ${found.length ? "" : "검색 결과가 없습니다."}
         ${found.map(s => `<button class="student-button ${selectedStudents.has(s.id) ? "selected" : ""}" data-action="pickQuickStudent" data-id="${s.id}">${escapeHtml(s.name)}<span>${escapeHtml(s.loginId)}</span></button>`).join("")}
       </div>
       <div class="form-actions">
@@ -2667,7 +2675,7 @@ function handleGlobalInput(event) {
   if (!search) return;
   if (event.isComposing || event.inputType === "insertCompositionText") return;
   const searchAction = search.dataset.action;
-  modal.query = search.value.trim();
+  modal.query = searchAction === "searchStudent" ? search.value : search.value.trim();
   clearTimeout(searchRenderTimer);
   searchRenderTimer = setTimeout(() => {
     render();
