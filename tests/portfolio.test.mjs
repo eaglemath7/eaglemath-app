@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {birthdayLists,consultationQueue,spans,recentStudy,bookOptions} from '../student-portfolio.js';
+const students=['0101','0103','0229','','0230'].map((birthday4,id)=>({id,birthday4,status:'재원',active:true}));
+const birthdays=birthdayLists(students,'2027-01-01');
+assert.equal(birthdays.today.length,1);
+assert.equal(birthdays.month.length,2);assert.equal(birthdays.missing.length,2);
+const q=consultationQueue(students,[{student_id:0,day:'2026-10-03'},{student_id:1,day:'2026-10-04'},{student_id:2,day:'2026-01-01',follow_date:'2027-01-02'}],'2027-01-01');
+assert.deepEqual(q.due.map(c=>c.s.id),[0]);assert.equal(q.missing.length,2);
+assert.equal(spans([1,4,6,2,2,3]),'1–4, 6');
+assert.equal(bookOptions('고3').length,4);
+assert.equal(bookOptions('고3').some(s=>s.includes('기하')),false);
+assert.equal(recentStudy([],[{studentIds:[1],lessonDate:'2026-01-01',isDraft:true}],1,'2027-01-01').latest.length,0);

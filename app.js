@@ -1,6 +1,6 @@
 import { authPassword } from './auth-password.js?v=1';
 import { verifyRecordWriter } from './record-auth.js?v=1';
-import { createAcademy } from "./academy.js?v=67";
+import { createAcademy } from "./academy.js?v=68";
 import { enableMobileShell } from './mobile-shell.js?v=1';
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -16,7 +16,7 @@ const ATTENDANCE = ["정시출석", "지각", "결석"];
 const HOMEWORK = ["완벽", "잘함", "보통", "부족", "미완료"];
 const FOCUS_LEVELS = ["매우 좋음", "좋음", "보통", "도움 필요"];
 const LESSON_TYPES = ["정규", "보충", "특강", "개별지도"];
-const DEFAULT_MATERIALS = ["디딤돌기본", "디딤돌응용", "쎈", "쎈B", "숨마쿰라우테", "개념원리", "백발백중", "일품수학", "블랙라벨", "학습지"];
+const DEFAULT_MATERIALS = ["디딤돌기본", "디딤돌응용", "쎈", "쎈B", "숨마쿰라우데 스타트업", "숨마쿰라우테", "개념원리", "백발백중", "일품수학", "블랙라벨", "학습지"];
 const DEFAULT_UNITS = [
   "초1-1 9까지의 수", "초1-1 여러 가지 모양", "초1-1 덧셈과 뺄셈", "초1-1 비교하기", "초1-1 50까지의 수",
   "초1-2 100까지의 수", "초1-2 덧셈과 뺄셈", "초1-2 여러 가지 모양", "초1-2 시계 보기와 규칙 찾기", "초1-2 덧셈과 뺄셈 활용",
@@ -989,9 +989,10 @@ function curriculumUnits(grade, term) {
     const splitAt = grade === "중1" ? 3 : 4;
     return term === "1학기" ? units.slice(0, splitAt) : units.slice(splitAt);
   }
-  const units = toList(state.units).filter(unit => unit.startsWith(`${grade} `));
-  const splitAt = Math.ceil(units.length / 2);
-  return term === "1학기" ? units.slice(0, splitAt) : units.slice(splitAt);
+  if(grade==="고3"&&term==="2학기")return [];
+  const subjects={"고1":[["공통수학1"],["공통수학2"]],"고2":[["대수"],["미적분Ⅰ"]],"고3":[["확률과 통계","미적분Ⅱ"],[]]};
+  const active=subjects[grade]?.[semester==="1"?0:1]||[];
+  return toList(state.units).filter(unit=>active.some(subject=>unit.startsWith((subject==="확률과 통계"?"고2":grade)+" "+subject+" ")));
 }
 
 function renderStudentProgress(student) {
@@ -1005,7 +1006,7 @@ function renderStudentProgress(student) {
       .sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")))[0];
     const unitIndex = latest ? units.indexOf(latest.unit) : -1;
     const percent = unitIndex < 0 ? 0 : Math.round(((unitIndex + 1) / units.length) * 100);
-    return `<span class="study-progress"><span class="study-progress-head"><b>${escapeHtml(material)} · ${escapeHtml(plan.grade)} ${escapeHtml(plan.term)}</b><em>${percent}%</em></span><span class="study-progress-track"><i style="width:${percent}%"></i></span><small>${latest ? escapeHtml(latest.unit.replace(/^\S+\s+/, "")) : "시작 전"}</small></span>`;
+    return `<span class="study-progress"><span class="study-progress-head"><b>${escapeHtml(material)} · ${escapeHtml(plan.grade)} ${escapeHtml(plan.term)}</b><em>${latest?(unitIndex+1)+" / "+units.length+"단원":"단원 미입력"}</em></span>${latest?`<span class="study-progress-track"><i style="width:${percent}%"></i></span>`:""}<small>${latest ? escapeHtml(latest.unit.replace(/^\S+\s+/, "")) : ""}</small></span>`;
   }).join("")}</span>`;
 }
 
@@ -1026,27 +1027,29 @@ function renderStudentDetail() {
           <div class="muted small">${escapeHtml(student.schoolYear || "학년 미입력")} · ${escapeHtml(student.schoolName || "학교 미입력")}</div>
         </div>
         <div class="toolbar">
-          <button type="button" data-action="editStudent" data-id="${student.id}">정보 수정</button>
+          ${canAdmin()?`<button type="button" data-action="editStudent" data-id="${student.id}">정보 수정</button>`:''}
           <button type="button" data-action="closeModal">닫기</button>
         </div>
       </div>
-      <section class="panel stack">
+      ${academy.detail(student.id)}
+      ${canAdmin()?`      <section class="panel stack">
         <strong>기본 정보</strong>
         <div class="grid two">
-          <div class="pc-only"><span class="muted small">로그인 아이디</span><div>${escapeHtml(student.loginId || "-")}</div></div>
-          <div class="pc-only"><span class="muted small">생일 4자리</span><div>${escapeHtml(student.birthday4 || "-")}</div></div>
+          <div><span class="muted small">로그인 아이디</span><div>${escapeHtml(student.loginId || "-")}</div></div>
+          <div><span class="muted small">생일 4자리</span><div>${escapeHtml(student.birthday4 || "-")}</div></div>
           <div><span class="muted small">학생 휴대폰</span><div>${student.studentPhone ? `<a href="tel:${escapeHtml(student.studentPhone.replace(/\D/g, ""))}">${escapeHtml(student.studentPhone)}</a>` : "-"}</div></div>
           <div><span class="muted small">연락처</span><div class="contact-lines">${contactLine(student.parentRelation, student.parentName, student.parentPhone)}${contactLine(student.parent2Relation, student.parent2Name, student.parent2Phone)}${student.parentPhone || student.parent2Phone ? "" : "-"}</div></div>
-          <div class="pc-only"><span class="muted small">최초 등록일</span><div>${escapeHtml(student.enrolledOn || "-")}</div></div>
-          <div class="pc-only"><span class="muted small">형제/자매 연결</span><div>${student.familyId ? escapeHtml(toList(state.students).filter(s => s.familyId === student.familyId && s.id !== student.id).map(s => s.name).join(", ") || "-") : "-"}</div></div>
+          <div><span class="muted small">최초 등록일</span><div>${escapeHtml(student.enrolledOn || "-")}</div></div>
+          <div><span class="muted small">형제/자매 연결</span><div>${student.familyId ? escapeHtml(toList(state.students).filter(s => s.familyId === student.familyId && s.id !== student.id).map(s => s.name).join(", ") || "-") : "-"}</div></div>
         </div>
       </section>
+` : ''}
       <section class="panel stack">
         <strong>시간표</strong>
         ${schedules.length ? schedules.map(item => `<div class="schedule-line"><span>${escapeHtml(item.day)} · ${periodTimeInline(item.period)}</span><span class="badge">${escapeHtml(item.lessonType)}</span><span class="muted small">${toList(item.teacherIds).map(teacherName).join(", ") || "담당 미배정"}</span></div>`).join("") : `<div class="empty">배정된 시간표가 없습니다.</div>`}
       </section>
-      <p class="muted small mobile-only">로그인 아이디·생일·등록일·교재 진도는 PC 버전에서 볼 수 있어요.</p>
-      <section class="panel stack pc-only">
+
+      <section class="panel stack">
         <strong>교재 및 현재 진도</strong>
         ${progress || `<div class="empty">등록된 교재가 없습니다.</div>`}
       </section>
@@ -2744,7 +2747,10 @@ async function handleAction(event) {
       : [];
     modal = { type: "editStudentForm", studentId: idValue, scheduleSlots: [], siblingIds };
   }
-  if (action === "viewStudent") modal = { type: "studentDetail", studentId: idValue };
+  if (action === "viewStudent" && canTeacher()) {
+    modal = { type: "studentDetail", studentId: idValue };
+    if(!academy.isReady())academy.load().then(()=>{ if(modal?.type==="studentDetail" && modal.studentId===idValue)render(); });
+  }
   if (action === "openTeacherForm") modal = { type: "teacherForm" };
   if (action === "editTeacher") modal = { type: "editTeacherForm", teacherId: idValue };
   if (action === "openPeriodManager") modal = { type: "periodManager" };
@@ -3754,5 +3760,5 @@ async function init() {
   render();
 }
 
-const academy = createAcademy({ db: supabase, context: () => ({session,state,route,modalOpen:!!modal}), refresh: () => { if (!modal) render(); }, notices: renderHomeNotices, holiday: holidayOnDate, escape: escapeHtml });
+const academy = createAcademy({ db: supabase, context: () => ({session,state,route,modalOpen:!!modal}), refresh: (force=false) => { if (!modal || force===true && modal.type==="studentDetail") render(); }, notices: renderHomeNotices, holiday: holidayOnDate, escape: escapeHtml });
 init();
