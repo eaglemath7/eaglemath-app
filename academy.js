@@ -382,7 +382,7 @@ export function createAcademy({ db, context, refresh, legacyHome, legacyStudent,
     const periods=[...new Set(sessions.map(s=>s.period))].sort(comparePeriods);
     return `<section class="panel ac-pending-lessons ac-pending-compact"><div class="between"><h3>📝 알림장 작성할 학생 <span class="badge">${new Set(sessions.map(s=>s.studentId)).size}명</span></h3><small>${h(day)}</small></div><div class="ac-pending-tools">${['admin','deputy','teacher'].includes(c().session?.role)?btn('📷 종이 일지 사진','photo-class'):''}<select data-pending-teacher aria-label="담당 선생님 선택">${opts([['','선생님 전체'],...teacherIds.map(id=>[id,teacher(id)]),['unassigned','담당 미배정']],pendingTeacher)}</select><select data-pending-period aria-label="수업시간 선택">${opts([['','시간 전체'],...periods.map(p=>[p,lessonTime(p)])],pendingPeriod)}</select>${btn(`전체 선택 (${list.length})`,'pending-select-all')}${pendingSelection.size?btn('선택 해제','pending-select-clear'):''}<button type="button" class="primary" data-ac="pending-selected-lesson" ${pendingSelection.size?'':'disabled'}>선택한 ${pendingSelection.size}명 일괄 작성</button></div><div class="ac-roster-status-toolbar"><small>기본: 출석 · 과제 완료 · 집중 좋음 / 누르면 변경</small><button type="button" data-ac="pending-status-save" class="primary" ${busy||!list.length?'disabled':''}>표시된 ${list.length}명 상태 저장</button></div><p class="ac-roster-save-status" role="status">${h(pendingStatusMessage||'확인 후 상태 저장을 눌러주세요.')}</p><div class="ac-pending-roster">${list.map(row=>{
       const checked=pendingSelection.has(row.studentId),draft=rows('lesson_draft').some(i=>i.student_id===row.studentId&&i.day===day&&row.periods.includes(i.body.period));
-      return `<div class="ac-pending-row ${checked?'is-selected':''}"><label class="ac-pending-name"><input type="checkbox" data-pending-select="${h(row.studentId)}" aria-label="${h(name(row.studentId))} 선택" ${checked?'checked':''}/><strong>${h(name(row.studentId))}</strong><small>${h(row.student?.schoolYear||'')}</small></label><div class="ac-pending-meta"><span class="ac-pending-period">${row.periods.map(p=>h(lessonTime(p))).join(' · ')}</span><small class="ac-pending-owner">${h(row.teacherNames.join(' · ')||'미배정')}</small></div>${pendingStatusControls(row)}${btn(draft?'이어서':'작성','pending-student-lesson',row.studentId,'ac-pending-write')}</div>`;
+      return `<div class="ac-pending-row ${checked?'is-selected':''}"><div class="ac-pending-name"><input type="checkbox" data-pending-select="${h(row.studentId)}" aria-label="${h(name(row.studentId))} 선택" ${checked?'checked':''}/>${studentLink(row.studentId)}<small>${h(row.student?.schoolYear||'')}</small></div><div class="ac-pending-meta"><span class="ac-pending-period">${row.periods.map(p=>h(lessonTime(p))).join(' · ')}</span><small class="ac-pending-owner">${h(row.teacherNames.join(' · ')||'미배정')}</small></div>${pendingStatusControls(row)}${btn(draft?'이어서':'작성','pending-student-lesson',row.studentId,'ac-pending-write')}</div>`;
     }).join('')||empty(sessions.length?'필터에 맞는 학생이 없습니다.':'배정된 수업 중 작성할 알림장이 없습니다.')}</div></section>`;
   }
   // 이 학생 기록으로 만든 일지가 이미 게시됐는지 (게시된 기록은 일괄 작성 대상에서 제외)
@@ -392,7 +392,7 @@ export function createAcademy({ db, context, refresh, legacyHome, legacyStudent,
   function reflectionQueue(){
     if(!staff())return '';
     const all=visibleReflections(),list=all.filter(r=>!reflectionPublished(r)),done=all.filter(reflectionPublished);
-    const card=(r,published)=>`<article class="ac-reflection-card ${published?'ac-reflection-done':''}"><div class="between"><label><input type="checkbox" data-reflection-select="${h(r.id)}" aria-label="${h(name(r.student_id)+' '+r.day+' '+(r.body.period||'')+' 수업기록 선택')}" ${reflectionSelection.has(r.id)&&!published?'checked':''} ${r.status==='draft'||published?'disabled':''}/><strong>${h(name(r.student_id))}</strong></label>${published?'<span class="badge good">일지 게시됨</span>':badge(r.status)}</div><small>${h(r.day)} · ${h(lessonTime(r.body.period||'시간 미입력'))}</small><div class="ac-reflection-copy">${reflectionText(r)}</div><div class="toolbar">${btn('문구 수정','reflection-review',r.id)}${btn('피드백·하원 확인','reflection-review',r.id)}${r.status!=='draft'?btn(published?'게시된 일지 수정':'일지 작성','reflection-lesson',r.id):''}</div></article>`;
+    const card=(r,published)=>`<article class="ac-reflection-card ${published?'ac-reflection-done':''}"><div class="between"><label><input type="checkbox" data-reflection-select="${h(r.id)}" aria-label="${h(name(r.student_id)+' '+r.day+' '+(r.body.period||'')+' 수업기록 선택')}" ${reflectionSelection.has(r.id)&&!published?'checked':''} ${r.status==='draft'||r.status==='returned'||published?'disabled':''}/></label>${studentLink(r.student_id)}${published?'<span class="badge good">일지 게시됨</span>':badge(r.status)}</div><small>${h(r.day)} · ${h(lessonTime(r.body.period||'시간 미입력'))}</small><div class="ac-reflection-copy">${reflectionText(r)}</div><div class="toolbar">${returnButton(r)}${btn('문구 수정','reflection-review',r.id)}${btn('피드백·하원 확인','reflection-review',r.id)}${r.status!=='draft'&&r.status!=='returned'?btn(published?'게시된 일지 수정':'일지 작성','reflection-lesson',r.id):''}</div></article>`;
     return `<section class="panel ac-reflection-board"><div class="between"><h3>학생 수업기록 · 일지 연결</h3>${btn('새로고침','reload')}</div><div class="toolbar ac-reflection-tools"><span>${list.filter(r=>reflectionSelection.has(r.id)).length}건 선택</span>${btn('제출내용 전체 선택','reflections-all')}${btn('선택 해제','reflections-clear')}${btn('선택 내용으로 일괄 일지 작성','reflections-batch','','primary')}</div><div class="ac-reflection-grid">${list.map(r=>card(r,false)).join('')||empty(done.length?'일지를 기다리는 학생 수업기록이 없습니다.':'아직 저장된 학생 수업기록이 없습니다.')}</div>${done.length?`<details class="ac-reflection-done-list"><summary>일지 게시 완료 ${done.length}건 보기</summary><div class="ac-reflection-grid">${done.map(r=>card(r,true)).join('')}</div></details>`:''}</section>`;
   }
   function reflectionBatchForm(){
@@ -436,16 +436,52 @@ export function createAcademy({ db, context, refresh, legacyHome, legacyStudent,
       const ref=findLessonReflection(items,id,day,period);
       const linked=pairedPeriods(lessonStudents(),id,period);
       const att=rows('attendance').find(i=>i.student_id===id&&i.day===day&&i.body.period===period);
-      return `<article class="panel ac-student-row"><div class="ac-student-summary"><label class="ac-check"><input type="checkbox" data-ac-select="${id}" ${selected.has(id)?'checked':''} /><strong>${h(s.name)}</strong><small>${h(s.schoolYear||'')}</small></label><div class="ac-prior"><small>직전 과제 ${h(prior.day)}</small><span>${h(prior.text)}</span>${hw?`${badge(hw.status)} ${btn('사진·검사','homework',hw.id)}`:''}</div><div class="ac-student-actions">${att?badge(({present:'출석',late:'지각',absent:'결석'})[att.status]||att.status):''}${btn('학습기록','history',id)}</div></div><details class="ac-student-details"><summary>☰ 출결 · 학습 기록${ref?' · '+h(({submitted:'확인 대기',approved:'승인',returned:'수정 요청'})[ref.status]||ref.status):''}</summary><div class="ac-row-grid"><div><small>출결${linked.length===2?' · '+h(pairLabel(linked)):''}</small><div class="toolbar">${[['present','출석'],['late','지각'],['absent','결석']].map(([v,t])=>btn(t,'attendance',id+':'+v,att?.status===v?'primary':'')).join('')}</div></div><div><small>수업태도</small>${btn(att?.body.attitude||'기록하기','attitude',id)}</div><div><small>오늘 학습 리마인드</small>${ref?badge(ref.status):'미제출'} ${ref?btn('내용 확인','reflection-review',ref.id):''}</div></div></details></article>`;
+      return `<article class="panel ac-student-row"><div class="ac-student-summary"><div class="ac-check"><input type="checkbox" aria-label="${h(s.name)} 선택" data-ac-select="${id}" ${selected.has(id)?'checked':''} />${studentLink(id)}<small>${h(s.schoolYear||'')}</small></div><div class="ac-prior"><small>직전 과제 ${h(prior.day)}</small><span>${h(prior.text)}</span>${hw?`${badge(hw.status)} ${btn('사진·검사','homework',hw.id)}`:''}</div><div class="ac-student-actions">${att?badge(({present:'출석',late:'지각',absent:'결석'})[att.status]||att.status):''}${btn('학습기록','history',id)}</div></div><details class="ac-student-details"><summary>☰ 출결 · 학습 기록${ref?' · '+h(({submitted:'확인 대기',approved:'승인',returned:'수정 요청'})[ref.status]||ref.status):''}</summary><div class="ac-row-grid"><div><small>출결${linked.length===2?' · '+h(pairLabel(linked)):''}</small><div class="toolbar">${[['present','출석'],['late','지각'],['absent','결석']].map(([v,t])=>btn(t,'attendance',id+':'+v,att?.status===v?'primary':'')).join('')}</div></div><div><small>수업태도</small>${btn(att?.body.attitude||'기록하기','attitude',id)}</div><div><small>오늘 학습 리마인드</small>${ref?badge(ref.status):'미제출'} ${ref?btn('내용 확인','reflection-review',ref.id):''}</div></div></details></article>`;
     }).join('')||empty('이 날짜에 배정된 수업이 없습니다. 기존 시간표 관리에서 배정을 확인해주세요.')}</div><section class="panel"><h3>알림장 초안·게시 현황</h3>${rows('lesson_draft').filter(i=>i.day===day).map(i=>`<div class="ac-line"><span>${h(name(i.student_id))} ${badge(i.status)}</span>${btn('수정·게시','edit-lesson',i.id)}</div>`).join('')||empty('아직 작성된 알림장이 없습니다.')}</section>`;
   }
-  function learningHistory(id){
+  const studentLink=id=>btn(h(name(id)),'student-info',id,'ac-student-link');
+  function studentInfo(id){
+    if(!staff())return;
+    const s=allStudents().find(x=>x.id===id);
+    if(!s)throw new Error('현재 명단에서 학생을 찾을 수 없습니다.');
+    const schedule=c().state.schedules.filter(x=>x.studentId===id);
+    const line=(label,values)=>`<p><b>${label}</b> ${h(values.filter(Boolean).join(' · ')||'등록 전')}</p>`;
+    const group=(kind,label,values)=>{
+      const list=rows(kind).filter(x=>x.student_id===id).sort((a,b)=>b.day.localeCompare(a.day));
+      return `<details><summary>${label} · ${list.length}건</summary>${list.map(x=>line(h(x.day),[x.title,...values(x.body)])).join('')||'기록이 없습니다.'}</details>`;
+    };
+    const dialog=document.createElement('dialog');
+    dialog.className='ac-student-info';
+    dialog.setAttribute('aria-label','학생 정보');
+    dialog.innerHTML=`<header class="between"><h2>${h(s.name)} · 학생 정보</h2><button type="button" autofocus>닫기</button></header>
+      ${line('기본 정보',[s.schoolName,s.schoolYear,s.status,s.enrolledOn&&s.enrolledOn+' 등록'])}
+      ${admin()?`<details><summary>연락처</summary>${line('학생',[s.studentPhone])}${line('보호자',[s.parentName,s.parentRelation,s.parentPhone])}${s.parent2Phone?line('보호자',[s.parent2Name,s.parent2Relation,s.parent2Phone]):''}</details>`:''}
+      <h3>수업과 담당 선생님</h3>${schedule.map(x=>line(h(x.day),[lessonTime(x.period),x.lessonType,...(x.teacherIds||[]).map(teacher)])).join('')||'등록된 시간표가 없습니다.'}
+      ${group('progress','교재와 진도',b=>[b.course,b.track,b.unit,b.stage])}
+      ${group('assessment','평가 결과',b=>[b.unit,b.score!=null?b.score+'점':'',b.total&&'만점 '+b.total+'점'])}
+      <h3>날짜별 출결 · 과제 · 수업기록</h3>${learningHistory(id,true)}`;
+    document.querySelector('.academy').append(dialog);
+    dialog.querySelector('button').onclick=()=>dialog.close();
+    dialog.onclose=()=>dialog.remove();
+    dialog.showModal();
+  }
+  function canReturn(r){
+    return staff()&&r?.kind==='reflection'&&r.status==='submitted'&&visibleReflections().includes(r)&&!reflectionLocked(r)&&!reflectionPublished(r)&&!reviewFor(r.id)?.lesson_id;
+  }
+  const returnButton=r=>canReturn(r)?btn('학생에게 반려','return-writing',r.id,'ac-return-writing'):r.status==='returned'?badge('재제출 대기'):'';
+  function revisionNotice(){
+    if(staff()||parent())return '';
+    return rows('reflection').filter(r=>r.student_id===uid()&&r.status==='returned'&&!reflectionLocked(r)).map(r=>
+      `<section class="panel ac-revision"><h3>다시 써 주세요</h3><small>${h(r.day)} · ${h(r.body.period)}</small><p class="notice-copy">${h(r.body.feedback)}</p>${btn('수정하고 다시 제출하기','reflection-date',r.day+'|'+(r.body.period||''),'primary')}</section>`).join('');
+  }
+  function learningHistory(id,inline=false){
     const legacy=c().state.records.filter(r=>!r.hidden&&r.studentIds.includes(id));
     const kinds=['lesson','homework','reflection','attendance'];
     const history=items.filter(i=>i.student_id===id&&kinds.includes(i.kind));
     const days=[...new Set([...legacy.map(r=>r.lessonDate),...history.map(i=>i.day)])].sort((a,b)=>b.localeCompare(a));
     const line=(label,value)=>value?`<p class="notice-copy"><strong>${label}</strong> ${h(value)}</p>`:'';
     const content=days.map((d,index)=>`<details class="ac-history-day" ${index===0?'open':''}><summary>${h(d)}</summary>${legacy.filter(r=>r.lessonDate===d).map(r=>`<article class="ac-history-entry"><h4>수업 기록 · ${h(r.period||'')}${r.isDraft?' · 초안':''}</h4>${line('교재·단원',[r.material,r.unit].filter(Boolean).join(' · '))}${line('공부한 내용',r.content)}${line('과제',r.assignment)}${line('출결',r.attendance)}${line('과제 확인',r.homework)}${line('수업 메모',r.focus)}${line('테스트',r.testName)}${line('학부모 알림장',r.parentMessage)}${line('학생 알림장',r.studentMessage)}</article>`).join('')}${history.filter(i=>i.day===d).map(i=>`<article class="ac-history-entry"><h4>${{lesson:'수업 알림장',homework:'과제',reflection:'학생 학습 리마인드',attendance:'출결·수업태도'}[i.kind]} ${badge(({present:'출석',late:'지각',absent:'결석'})[i.status]||i.status)}</h4>${i.kind==='lesson'?line('교재·단원',[i.body.material,i.body.unit].filter(Boolean).join(' · '))+line('공부한 내용',i.body.content)+line('과제',i.body.assignment)+line('학부모 알림장',rows('parent_message').find(m=>m.body.lesson_id===i.id)?.body.text)+line('학생 알림장',rows('student_message').find(m=>m.body.lesson_id===i.id)?.body.text):i.kind==='homework'?line('과제',i.title)+line('안내',i.body.description)+line('검사 메모',i.body.feedback)+filesHtml(i.body.files):i.kind==='reflection'?line('공부한 내용',[i.body.material,i.body.unit,i.body.pages].filter(Boolean).join(' · '))+line('배운 점',i.body.learned)+line('과제',i.body.assignment)+line('느낀 점',i.body.feeling):line('수업 시간',i.body.period)+line('수업태도',i.body.attitude)}</article>`).join('')}</details>`).join('');
+    if(inline)return content||empty('등록된 학습기록이 없습니다.');
     return `<div class="ac-overlay"><section class="ac-dialog" role="dialog" aria-modal="true" aria-label="${h(name(id))} 학습기록"><div class="between"><h2>${h(name(id))} 학습기록</h2>${btn('닫기','close')}</div><p class="muted small">날짜를 누르면 수업 내용·과제·출결·알림장을 확인할 수 있습니다.</p>${content||empty('등록된 학습기록이 없습니다.')}</section></div>`;
   }
   function replyAuthor(reply){
@@ -595,18 +631,18 @@ export function createAcademy({ db, context, refresh, legacyHome, legacyStudent,
     if(!staff())return '';
     const assigned=id=>admin()||c().state.schedules.some(s=>s.studentId===id&&s.teacherIds?.includes(uid()));
     const events=[];
-    for(const r of visibleReflections().filter(r=>r.status!=='draft'&&(admin()||assignedToMe(r.student_id))&&!(reviewDone(reviewFor(r.id))&&reviewFor(r.id)?.lesson_id)))events.push({at:r.updated_at,title:name(r.student_id)+' · 학생 수업기록',copy:`<label class="ac-notification-select"><input type="checkbox" data-reflection-select="${h(r.id)}" aria-label="${h(name(r.student_id))} 알림에서 일지 선택" ${reflectionSelection.has(r.id)?'checked':''}/>일괄 일지에 포함</label>${reflectionText(r)}<div class="toolbar">${reviewStatus(r)}</div>`,actions:btn(reviewFor(r.id)?.lesson_id?'알림장 확인·수정':'일지 작성','reflection-lesson',r.id)+reviewActions(r)});
+    for(const r of visibleReflections().filter(r=>r.status!=='draft'&&(admin()||assignedToMe(r.student_id))&&!(reviewDone(reviewFor(r.id))&&reviewFor(r.id)?.lesson_id)))events.push({at:r.updated_at,student:r.student_id,title:r.status==='returned'?'재제출 대기':'학생 수업기록',copy:r.status==='returned'?h(r.body.feedback||''):`<label class="ac-notification-select"><input type="checkbox" data-reflection-select="${h(r.id)}" aria-label="${h(name(r.student_id))} 알림에서 일지 선택" ${reflectionSelection.has(r.id)?'checked':''}/>일괄 일지에 포함</label>${reflectionText(r)}<div class="toolbar">${reviewStatus(r)}</div>`,actions:r.status==='returned'?'':returnButton(r)+btn(reviewFor(r.id)?.lesson_id?'알림장 확인·수정':'일지 작성','reflection-lesson',r.id)+reviewActions(r)});
     for(const r of rows('homework').filter(r=>r.status==='submitted'&&assigned(r.student_id)))events.push({at:r.updated_at,title:name(r.student_id)+' · 과제 제출',copy:`<p>${h(r.title)}</p><p>${h(r.body.description||'')}</p><p>${h(r.body.text||'')}</p>`,actions:btn('제출 검사','homework',r.id)});
     for(const r of rows('question').filter(r=>r.audience!=='parent'&&['open','answering'].includes(r.status)&&assigned(r.student_id)&&!reviewFor(r.id)))events.push({at:r.updated_at,title:name(r.student_id)+' · 질문',copy:`<p>${h(r.title)}</p><p>${h(r.body.text||'')}</p>`,actions:btn('답변','thread',r.id)});
     for(const r of doubleCheckSources().filter(i=>i.kind!=='reflection'&&!sourceDone(i)))events.push({at:reviewFor(r.id)?.updated_at||r.updated_at,title:name(r.student_id)+' · '+sourceType(r),copy:`<p>${h(r.body.text||'')}</p><div class="toolbar">${reviewStatus(r)}</div>`,actions:reviewActions(r)+btn('답글','comment-reply',r.id)});
     events.sort((a,b)=>String(b.at).localeCompare(String(a.at)));
-    return `<aside class="ac-notification-rail" aria-label="알림 목록"><div class="between"><strong>🔔 알림 · 확인할 일 ${events.length}</strong>${btn('새로고침','reload')}</div><div class="toolbar">${btn(`선택 ${reflectionSelection.size}건 일괄 일지 작성`,'reflections-batch')}</div><div class="ac-notification-list">${events.map(n=>`<article><strong>${h(n.title)}</strong><div class="ac-reflection-copy">${n.copy}</div><small>${n.at?h(new Date(n.at).toLocaleString('ko-KR')):''}</small><div class="toolbar">${n.actions}</div></article>`).join('')||empty('확인할 알림이 없습니다.')}</div></aside>`;
+    return `<aside class="ac-notification-rail" aria-label="알림 목록"><div class="between"><strong>🔔 알림 · 확인할 일 ${events.length}</strong>${btn('새로고침','reload')}</div><div class="toolbar">${btn(`선택 ${reflectionSelection.size}건 일괄 일지 작성`,'reflections-batch')}</div><div class="ac-notification-list">${events.map(n=>`<article>${n.student?studentLink(n.student)+' · ':''}<strong>${h(n.title)}</strong><div class="ac-reflection-copy">${n.copy}</div><small>${n.at?h(new Date(n.at).toLocaleString('ko-KR')):''}</small><div class="toolbar">${n.actions}</div></article>`).join('')||empty('확인할 알림이 없습니다.')}</div></aside>`;
   }
   function render(route){
     if(!uid())return '';
     if(loadedFor!==uid()&&!loadPromise)load().then(refresh);
     let content=route==='academy_comments'&&staff()?parentComments():route==='home'?home():route==='academy_class'?classView():route==='academy_inbox'?inbox():route==='academy_growth'&&staff()?growth():`${statusNotice()}${chips()}${learningSummary()}`;
-    return `<div class="academy ${parent()?'ac-parent-view':''}">${staff()?`<div class="ac-workspace"><main class="ac-workspace-main">${content}</main>${notificationRail()}</div>`:content}${panel==='photo-class'?photoClass.render():panel}</div>${parent()?'<a class="ac-kakao-contact" href="https://pf.kakao.com/_rYZFb/chat" target="_blank" rel="noopener noreferrer" aria-label="카카오톡으로 독수리수학에 문의하기 (새 창)">💬 카카오톡 문의</a>':''}`;
+    return `<div class="academy ${parent()?'ac-parent-view':''}">${staff()?`<div class="ac-workspace"><main class="ac-workspace-main">${content}</main>${notificationRail()}</div>`:revisionNotice()+content}${panel==='photo-class'?photoClass.render():panel}</div>${parent()?'<a class="ac-kakao-contact" href="https://pf.kakao.com/_rYZFb/chat" target="_blank" rel="noopener noreferrer" aria-label="카카오톡으로 독수리수학에 문의하기 (새 창)">💬 카카오톡 문의</a>':''}`;
   }
   function taskForm(shared){return form(shared?'分配 업무'.replace('分配','함께 할'):'내 할 일 추가','task',area('할 일 — 한 줄마다 별도 업무','titles','','학부모 상담 준비\n학습지 정리')+input('프로젝트 (선택)','project')+select('우선순위','priority',[['normal','보통'],['high','중요'],['urgent','긴급'],['low','낮음']],'normal')+input('마감일','due','', 'date')+(shared&&admin()?select('담당 직원','assignee',c().state.teachers.filter(t=>t.active).map(t=>[t.id,t.name]),uid()):`<input name="assignee" type="hidden" value="${uid()}"/>`)+`<input name="shared" type="hidden" value="${shared}"/>`+select('반복','repeat',[['none','반복 없음'],['daily','매일 (휴원일 제외)'],['weekly','매주 같은 요일'],['monthly','매월 같은 날짜']],'none')+input('반복 종료일','repeat_end','','date'));}
   function reflectionForm(){
@@ -623,7 +659,7 @@ export function createAcademy({ db, context, refresh, legacyHome, legacyStudent,
       ['assignment','다음 수업까지 해올 숙제는 무엇인가요?','숙제가 없다면 “없음”이라고 써주세요.','예. 개념해결의 법칙 오답 고치고, 22~23쪽 풀기'],
       ['feeling','오늘 공부하며 어떤 생각이 들었나요?','새롭게 알게 된 것 · 느낀 점 · 칭찬하고 싶은 점 · 앞으로 알고 싶은 것 중 하나를 골라 써주세요.','예. 틀렸던 문제를 혼자 다시 풀어서 뿌듯했어요.']
     ];
-    return form(title,'reflection',`<div class="ac-reflection-intro">${sessions.length>1?`<small>${h(period.replace(/보충/g,'수업'))}</small>`:''}<p>수업을 마치면 세 칸을 적고 선생님께 보내주세요.</p></div>${sessions.length>1?`<div class="toolbar">${sessions.map(s=>btn(s.period.replace(/보충/g,'수업'),'reflection-date',reflectionDay+'|'+s.period,s.period===period?'primary':'')).join('')}</div>`:''}${own?.body.feedback?`<div class="ac-reflection-feedback"><strong>선생님의 한마디</strong><p>${h(own.body.feedback)}</p></div>`:''}<input type="hidden" name="record_day" value="${h(reflectionDay)}"/><input type="hidden" name="period" value="${h(period)}"/><div class="ac-writing-steps">${prompts.map(([key,title,hint,example],index)=>`<label class="ac-writing-step"><span class="ac-writing-heading"><b class="ac-step-number">${index+1}</b><strong>${title}</strong></span><span class="ac-writing-hint" id="reflection-hint-${key}">${hint}</span><textarea name="${key}" rows="2" required aria-describedby="reflection-hint-${key}" placeholder="${h(example)}">${h(saved[key]||'')}</textarea></label>`).join('')}</div>`,own?.id||'', '<button type="submit" name="intent" value="draft" formnovalidate>임시저장</button><button type="submit" name="intent" value="submitted" class="primary">'+(reflectionDay===date()?'<span>선생님께 보내기</span><small class="ac-dismissal-hint">(확인 후 하원가능)</small>':'기록 보내기')+'</button>');
+    return form(title,'reflection',`<div class="ac-reflection-intro">${sessions.length>1?`<small>${h(period.replace(/보충/g,'수업'))}</small>`:''}<p>수업을 마치면 세 칸을 적고 선생님께 보내주세요.</p></div>${sessions.length>1?`<div class="toolbar">${sessions.map(s=>btn(s.period.replace(/보충/g,'수업'),'reflection-date',reflectionDay+'|'+s.period,s.period===period?'primary':'')).join('')}</div>`:''}${own?.body.feedback?`<div class="ac-reflection-feedback"><strong>선생님의 한마디</strong><p>${h(own.body.feedback)}</p></div>`:''}<input type="hidden" name="record_day" value="${h(reflectionDay)}"/><input type="hidden" name="period" value="${h(period)}"/><div class="ac-writing-steps">${prompts.map(([key,title,hint,example],index)=>`<label class="ac-writing-step"><span class="ac-writing-heading"><b class="ac-step-number">${index+1}</b><strong>${title}</strong></span><span class="ac-writing-hint" id="reflection-hint-${key}">${hint}</span><textarea name="${key}" rows="2" required aria-describedby="reflection-hint-${key}" placeholder="${h(example)}">${h(saved[key]||'')}</textarea></label>`).join('')}</div>`,own?.id||'', (own?.status==='returned'?'':'<button type="submit" name="intent" value="draft" formnovalidate>임시저장</button>')+'<button type="submit" name="intent" value="submitted" class="primary">'+(own?.status==='returned'?'다시 제출하기':reflectionDay===date()?'<span>선생님께 보내기</span><small class="ac-dismissal-hint">(확인 후 하원가능)</small>':'기록 보내기')+'</button>');
   }
   const draftKey=kind=>`eagle-draft:${uid()}:${kind}:${reflectionDay}:${encodeURIComponent(period)}`;
   function lessonForm(i, source){
@@ -631,7 +667,7 @@ export function createAcademy({ db, context, refresh, legacyHome, legacyStudent,
     const refs=pendingTargets?pendingTargets.map(t=>findLessonReflection(items,t.studentId,day,t.period)).filter(Boolean):ids.map(id=>findLessonReflection(items,id,i?.day||day,i?.body.period||period,source?.id||i?.body.reflection_id)).filter(Boolean);
     const own=source||(!bulk&&ids.length===1?refs[0]:null);
     const d={...reflectionLessonBody(own?.body),...i?.body,...(!bulk&&ids.length===1?pendingStatusValues(ids[0],i?.body.period||period,i?.day||day):{})};
-    return form(i?'알림장 수정':bulk?'반 전체 알림장 작성':'알림장 쓰기','lesson',`<p>${ids.map(name).map(h).join(', ')} · ${h(i?.day||day)} · ${h(pendingTargets?[...new Set(pendingTargets.map(t=>lessonTime(t.period)))].join(' · '):i?.body.period||period)}</p><input type="hidden" name="reflection_id" value="${h(own?.id||i?.body.reflection_id||'')}"/><div class="ac-lesson-compose"><${bulk?'details':'aside'} class="ac-lesson-source">${bulk?`<summary>학생이 쓴 세 줄 ${refs.length}건 보기</summary>`:'<h3>학생이 쓴 세 줄</h3>'}${refs.map(r=>`<article><strong>${h(name(r.student_id))}</strong><p class="muted small">${h(r.body.material||'')} ${h(r.body.unit||'')} ${h(r.body.pages||'')}</p><h4>① 공부한 것</h4><p>${h(r.body.learned||'아직 작성하지 않았어요.')}</p><h4>② 숙제</h4><p>${h(r.body.assignment||'아직 작성하지 않았어요.')}</p><h4>③ 성취와 도전</h4><p>${h(r.body.feeling||'아직 작성하지 않았어요.')}</p></article>`).join('')||'<p class="muted">제출된 학생 기록이 없습니다. 선생님이 먼저 작성할 수 있어요.</p>'}</${bulk?'details':'aside'}><div class="stack ac-lesson-editor">`+
+    return form(i?'알림장 수정':bulk?'반 전체 알림장 작성':'알림장 쓰기','lesson',`<p>${ids.map(studentLink).join(', ')} · ${h(i?.day||day)} · ${h(pendingTargets?[...new Set(pendingTargets.map(t=>lessonTime(t.period)))].join(' · '):i?.body.period||period)}</p><input type="hidden" name="reflection_id" value="${h(own?.id||i?.body.reflection_id||'')}"/><div class="ac-lesson-compose"><${bulk?'details':'aside'} class="ac-lesson-source">${bulk?`<summary>학생이 쓴 세 줄 ${refs.length}건 보기</summary>`:'<h3>학생이 쓴 세 줄</h3>'}${refs.map(r=>`<article>${studentLink(r.student_id)}<p class="muted small">${h(r.body.material||'')} ${h(r.body.unit||'')} ${h(r.body.pages||'')}</p><h4>① 공부한 것</h4><p>${h(r.body.learned||'아직 작성하지 않았어요.')}</p><h4>② 숙제</h4><p>${h(r.body.assignment||'아직 작성하지 않았어요.')}</p><h4>③ 성취와 도전</h4><p>${h(r.body.feeling||'아직 작성하지 않았어요.')}</p>${bulk?'':returnButton(r)}</article>`).join('')||'<p class="muted">제출된 학생 기록이 없습니다. 선생님이 먼저 작성할 수 있어요.</p>'}</${bulk?'details':'aside'}><div class="stack ac-lesson-editor">`+
       input('수업 제목','title',i?.title||'오늘 수업')+(bulk?'':lessonChecks(d))+area('오늘 공부한 내용','content',d.content)+area('오늘의 숙제','assignment',d.assignment)+area('선생님 코멘트 · 학부모님께','parent_message',d.parent_message)+(bulk?`<details class="ac-bulk-status"><summary>출석 · 수행도 · 집중도 일괄 설정</summary>${lessonChecks(d,true)}</details>`+bulkStudentChecks(ids):'')+btn('AI 문장 다듬기','polish-form')+`<div class="ac-ai-result"></div><details class="ac-lesson-extra"><summary>교재·진도·추가 메모</summary><div class="stack">`+
       input('교재','material',d.material)+input('단원','unit',d.unit)+input('학습 과정 (입력하면 진도표에 자동 반영)','course',d.course)+select('진도 구분','track',['현행','선행','복습'].map(x=>[x,x]),d.track||'현행')+area('오늘 알게 된 것','learned',d.learned)+area('학생 소감','feeling',d.feeling)+area('선생님 관찰 키워드','keywords',d.keywords)+area('학생에게','student_message',d.student_message)+area('직원 내부 메모','internal_note',d.internal_note)+`</div></details></div></div>`,i?.id||'', `<button type="submit" name="intent" value="draft">${bulk?'선택 학생 초안 저장':'초안 저장'}</button><button type="submit" name="intent" value="publish" class="primary">${bulk?'선택 학생 게시하기':'게시하기'}</button>`);
   }
@@ -700,6 +736,17 @@ export function createAcademy({ db, context, refresh, legacyHome, legacyStudent,
     if(['task','shared-task','reflection','question','assessment','assessment-batch','assessment-edit','school-event','progress','bulk-lesson','class-bulk-lesson','edit-lesson','assign','families'].includes(a))batchIds.clear();
     if(['pending-lesson','pending-bulk-lesson','pending-selected-lesson','pending-student-lesson','bulk-lesson','class-bulk-lesson','edit-lesson','reflection-lesson'].includes(a))pendingTargets=null;
     try{
+      if(a==='student-info'){studentInfo(id);return;}
+      if(a==='return-writing'){
+        if(!canReturn(i))throw new Error('게시 또는 승인 전인 제출 기록만 반려할 수 있습니다.');
+        const feedback=prompt(name(i.student_id)+' · '+i.day+' '+(i.body.period||'')+'\n학생이 다시 써야 할 내용을 적어주세요.', '오늘 공부한 단원과 쪽수, 어려웠던 문제 한 가지와 다시 풀 방법을 구체적으로 적어 주세요.');
+        if(feedback===null)return;
+        if(!feedback.trim())throw new Error('보완할 내용을 입력해주세요.');
+        if(!confirm(name(i.student_id)+' 학생에게 반려할까요?'+(panel?' 저장하지 않은 일지 입력은 사라집니다.':'')+'\n'+feedback.trim()))return;
+        busy=true;
+        await save({...i,status:'returned',body:{...i.body,feedback:feedback.trim()}});
+        reflectionSelection.delete(id);pendingTargets=null;panel='';batchIds.clear();refresh();return;
+      }
       if(a==='photo-class'){if(!['admin','deputy','teacher'].includes(c().session?.role))return;panel='photo-class';await photoClass.open(day);return;}
       if(a==='pending-status'){
         if(!staff())return;const [sid,p,key]=JSON.parse(id),row=pendingRows().find(r=>r.studentId===sid&&r.sessions.some(s=>s.period===p));
@@ -790,11 +837,11 @@ export function createAcademy({ db, context, refresh, legacyHome, legacyStudent,
       if(a==='school-events')panel=eventsPanel();
       if(a==='school-event')panel=form('학교 일정 올리기','school_event',studentSelect()+input('일정 제목','title')+input('날짜','day',day,'date')+input('학교','school')+input('학년','grade')+input('반','classroom')+select('범위','scope',[['student','개인'],['class','학교 반'],['grade','학교 학년'],['school','학교 전체']],'class')+area('평가 범위·안내','text')+fileInput());
       if(a==='progress')panel=form('과정별 교재·진도','progress',studentSelect(i?.student_id)+input('교재 (판본 포함)','title',i?.title||'')+select('학습 구분','track',[['현행','현행'],['선행','선행'],['복습','복습']],i?.body.track||'현행')+input('과정 (예: 중2, 공통수학1)','course',i?.body.course||'')+input('단원·페이지','unit',i?.body.unit||'')+select('학습 단계','stage',['학습 중','개념 학습','기본 문제','심화 문제','복습','완료'].map(x=>[x,x]),i?.body.stage||'개념 학습')+input('이해도·복습 필요 사항','understanding',i?.body.understanding||''),i?.id||'');
-      if(a==='reflections-all'){visibleReflections().filter(r=>r.status!=='draft'&&!reflectionPublished(r)).forEach(r=>reflectionSelection.add(r.id));refresh();return;}
+      if(a==='reflections-all'){visibleReflections().filter(r=>r.status!=='draft'&&r.status!=='returned'&&!reflectionPublished(r)).forEach(r=>reflectionSelection.add(r.id));refresh();return;}
       if(a==='reflections-clear'){reflectionSelection.clear();refresh();return;}
       if(a==='reflections-batch'){
         if(!staff())return;
-        reflectionBatch=visibleReflections().filter(r=>reflectionSelection.has(r.id)&&r.status!=='draft'&&!reflectionPublished(r)).map(r=>r.id);
+        reflectionBatch=visibleReflections().filter(r=>reflectionSelection.has(r.id)&&r.status!=='draft'&&r.status!=='returned'&&!reflectionPublished(r)).map(r=>r.id);
         if(!reflectionBatch.length)throw new Error('학생 수업기록을 먼저 체크해주세요.');
         batchIds.clear();panel=reflectionBatchForm();
       }
@@ -828,7 +875,7 @@ export function createAcademy({ db, context, refresh, legacyHome, legacyStudent,
         panel=lessonForm(existing,i);
       }
       if(a==='assign'){if(!selected.size)throw new Error('학생을 먼저 선택해주세요.');panel=form('선택 학생에게 과제 출제','assign',`<p>${[...selected].map(name).map(h).join(', ')}</p>`+input('과제 제목·범위','title')+area('안내','description')+`<label class="ac-due-choice"><span><input type="checkbox" data-ac-custom-due/> 마감일 직접 지정</span><small>기본: 다음 수업 전까지</small><input type="datetime-local" name="due" aria-label="과제 지정 마감일" disabled hidden/></label>`+'<label><input name="extra" type="checkbox"/>추가 학습지 (검사 완료 시 1점)</label>');}
-      if(a==='reflection-review')panel=form('학생 수업기록 확인·수정','reflection-review',`<p>${h(name(i.student_id))} · ${h(i.day)} · ${h(i.body.period||'')}</p><p class="muted small">선생님이 문구를 수정할 수 있습니다. 수정 전 내용은 DB 이력에 보관되며, 연결된 미게시 일지 초안에도 반영됩니다.</p>`+input('교재','material',i.body.material)+input('단원','unit',i.body.unit)+input('페이지','pages',i.body.pages)+input('학습지·문항 수','worksheets',i.body.worksheets)+area('오늘 알게 된 것','learned',i.body.learned)+area('오늘의 과제','assignment',i.body.assignment)+area('느낀 점·어려웠던 점','feeling',i.body.feeling)+area('수정 요청·피드백','feedback',i.body.feedback),i.id,'<button name="intent" value="edit" class="primary">수정 저장</button><button name="intent" value="returned">수정 요청</button><button name="intent" value="approved">수정 저장·하원 승인</button>');
+      if(a==='reflection-review')panel=form('학생 수업기록 확인·수정','reflection-review',`<p>${h(name(i.student_id))} · ${h(i.day)} · ${h(i.body.period||'')}</p><p class="muted small">선생님이 문구를 수정할 수 있습니다. 수정 전 내용은 DB 이력에 보관되며, 연결된 미게시 일지 초안에도 반영됩니다.</p>`+input('교재','material',i.body.material)+input('단원','unit',i.body.unit)+input('페이지','pages',i.body.pages)+input('학습지·문항 수','worksheets',i.body.worksheets)+area('오늘 알게 된 것','learned',i.body.learned)+area('오늘의 과제','assignment',i.body.assignment)+area('느낀 점·어려웠던 점','feeling',i.body.feeling)+area('수정 요청·피드백','feedback',i.body.feedback),i.id,'<button name="intent" value="edit" class="primary">수정 저장</button>'+(canReturn(i)?'<button name="intent" value="returned">학생에게 반려</button>':'')+'<button name="intent" value="approved">수정 저장·하원 승인</button>');
       if(a==='attitude')panel=form('출결·수업태도','attitude',select('수업태도','attitude',['적극 참여','보통','집중 도움 필요'].map(x=>[x,x]),'보통')+area('직원 내부 메모','note'),id);
       if(a==='handoff')panel=form('담당 강사에게 넘기기','handoff',select('담당 강사','assignee',c().state.teachers.filter(t=>t.active).map(t=>[t.id,t.name]),i.assignee_id),id);
       if(a==='history'){if(!staff())return;panel=learningHistory(id);}
@@ -875,7 +922,7 @@ export function createAcademy({ db, context, refresh, legacyHome, legacyStudent,
         await load();
       }
       refresh();
-      const f=document.querySelector('[data-ac-form="reflection"]');if(f){try{const local=JSON.parse(localStorage.getItem(draftKey('reflection'))||'null');if(local)for(const [k,v]of Object.entries(local))if(f.elements[k])f.elements[k].value=v;}catch{}}
+      const f=document.querySelector('[data-ac-form="reflection"]');if(f&&!items.some(x=>x.id===f.dataset.id&&x.status==='returned')){try{const local=JSON.parse(localStorage.getItem(draftKey('reflection'))||'null');if(local)for(const [k,v]of Object.entries(local))if(f.elements[k])f.elements[k].value=v;}catch{}}
     }catch(err){alert(err.message||String(err));b.disabled=false;}finally{busy=false;}
   }
   async function submit(e){
@@ -905,8 +952,13 @@ export function createAcademy({ db, context, refresh, legacyHome, legacyStudent,
         const files=staff()?old.body.files:[...old.body.files||[],...await upload(f)];
         await save({...old,status:intent,body:{...old.body,files,feedback:staff()?d.feedback:old.body.feedback}});
       }
-      if(kind==='reflection'){clearTimeout(draftTimer);if(intent!=='draft'&&['learned','assignment','feeling'].some(key=>!String(d[key]||'').trim()))throw new Error('세 칸을 모두 써주세요. 숙제가 없다면 없음이라고 적어주세요.');await save({...old,kind:'reflection',student_id:uid(),day:d.record_day,title:'수업 기록',status:intent,body:{...old?.body,...d}});localStorage.removeItem(draftKey('reflection'));}
-      if(kind==='reflection-review'){if(!staff())throw new Error('직원만 수정할 수 있습니다.');await save({...old,status:intent==='edit'?old.status:intent,body:{...old.body,...Object.fromEntries(['material','unit','pages','worksheets','learned','assignment','feeling','feedback'].map(k=>[k,d[k]??old.body[k]??'']))}});}
+      if(kind==='reflection'){clearTimeout(draftTimer);
+        if(old?.status==='returned'&&(intent!=='submitted'||['learned','assignment','feeling'].every(k=>String(d[k]||'').trim()===String(old.body[k]||'').trim())))throw new Error('선생님 요청에 맞게 내용을 고친 후 다시 제출해주세요.');
+        if(intent!=='draft'&&['learned','assignment','feeling'].some(key=>!String(d[key]||'').trim()))throw new Error('세 칸을 모두 써주세요. 숙제가 없다면 없음이라고 적어주세요.');await save({...old,kind:'reflection',student_id:uid(),day:d.record_day,title:'수업 기록',status:intent,body:{...old?.body,...d}});localStorage.removeItem(draftKey('reflection'));}
+      if(kind==='reflection-review'){
+        if(intent==='returned'&&(!canReturn(old)||!d.feedback.trim()))throw new Error('반려 가능한 기록인지 확인하고 보완할 내용을 입력해주세요.');
+        if(old?.status==='returned'&&intent==='approved')throw new Error('학생이 다시 제출한 후 승인해주세요.');
+        if(!staff())throw new Error('직원만 수정할 수 있습니다.');await save({...old,status:intent==='edit'?old.status:intent,body:{...old.body,...Object.fromEntries(['material','unit','pages','worksheets','learned','assignment','feeling','feedback'].map(k=>[k,d[k]??old.body[k]??'']))}});}
       if(kind==='attitude'){const att=rows('attendance').find(i=>i.student_id===id&&i.day===day&&i.body.period===period);await save({...att,kind:'attendance',student_id:id,day,status:att?.status||'unmarked',body:{...att?.body,period,attitude:d.attitude,note:d.note}});}
       if(kind==='school-scores'){
         const edits=[...f.querySelectorAll('[data-school-score]')].filter(el=>el.value!==el.dataset.original);
@@ -972,7 +1024,7 @@ export function createAcademy({ db, context, refresh, legacyHome, legacyStudent,
         for(const rid of reflectionBatch){
           try {
             const r=visibleReflections().find(x=>x.id===rid&&x.status!=='draft');
-            if(!r)throw new Error('수업기록을 찾을 수 없습니다.');
+            if(!r||r.status==='returned')throw new Error('재제출 여부를 확인해주세요.');
             const linked=rows('lesson_draft').find(x=>x.student_id===r.student_id&&x.body.reflection_id===rid);
             if(linked&&linked.status!=='draft'){reflectionSelection.delete(rid);completed.push(rid);continue;} // 이미 게시된 일지는 건너뜀
             const attendance=rows('attendance').find(x=>x.student_id===r.student_id&&x.day===r.day&&x.body.period===r.body.period);
@@ -1001,6 +1053,7 @@ export function createAcademy({ db, context, refresh, legacyHome, legacyStudent,
             const lessonDay=old?.day||day, lessonPeriod=target.period;
             if(bulk&&rows('lesson').some(x=>x.student_id===sid&&x.day===lessonDay&&x.body.period===lessonPeriod&&x.status==='published')){results.push(`${name(sid)}: 이미 게시됨 · 건너뜀`);continue;}
             const reflection=findLessonReflection(items,sid,lessonDay,lessonPeriod,pendingTargets?'':d.reflection_id||old?.body.reflection_id);
+            if(reflection?.status==='returned')throw new Error('학생이 다시 제출한 후 작성해주세요.');
             const assessments=rows('assessment').filter(r=>r.student_id===sid&&r.day===lessonDay).map(r=>`${r.title}: ${r.body.score}/${r.body.total} (${r.body.percent}%)`).join('\n');
             const attendance=rows('attendance').find(a=>a.student_id===sid&&a.day===lessonDay&&a.body.period===lessonPeriod);
             const linked=old||rows('lesson_draft').find(x=>x.student_id===sid&&x.day===lessonDay&&x.status==='draft'&&(reflection?x.body.reflection_id===reflection.id:x.body.period===lessonPeriod));
@@ -1103,7 +1156,7 @@ export function createAcademy({ db, context, refresh, legacyHome, legacyStudent,
     const f=e.target.closest('[data-ac-form="reflection"]');if(!f)return;clearTimeout(draftTimer);const key=draftKey('reflection');draftTimer=setTimeout(()=>{try{localStorage.setItem(key,JSON.stringify(Object.fromEntries(new FormData(f))));f.querySelector('.ac-form-status').textContent='이 기기에 임시저장됨 · 제출 버튼을 눌러 선생님께 보내주세요.';}catch{f.querySelector('.ac-form-status').textContent='임시저장하지 못했습니다. 임시저장 버튼을 눌러주세요.';}},500);
   });
   // Refresh without interrupting forms or selecting students.
-  const canAutoRefresh=()=>uid()&&document.visibilityState==='visible'&&!c().modalOpen&&!panel&&!busy&&!draggingTask&&!selected.size&&!pendingSelection.size&&!reflectionSelection.size&&!document.activeElement?.closest('form')&&!document.querySelector('[data-ac-form="school-scores"]');
+  const canAutoRefresh=()=>uid()&&document.visibilityState==='visible'&&!c().modalOpen&&!panel&&!document.querySelector('.ac-student-info[open]')&&!busy&&!draggingTask&&!selected.size&&!pendingSelection.size&&!reflectionSelection.size&&!document.activeElement?.closest('form')&&!document.querySelector('[data-ac-form="school-scores"]');
   setInterval(()=>{if(canAutoRefresh())load().then(()=>{if(canAutoRefresh())refresh();});},30000);
   return {render,load,doubleCheckCount:()=>staff()?doubleCheckSources().filter(i=>!sourceDone(i)).length:0,currentChildName:()=>allStudents().find(s=>s.id===current())?.name||'',reset(){pendingStatusEdits.clear();pendingStatusMessage='';photoClass.reset();pendingTeacher='';pendingPeriod='';pendingSelection.clear();pendingTargets=null;classTeacher='';requiredReviews=[];requiredReviewsReady=false;parentCommentDrafts.clear();reflectionDay=date();reflectionSessions=[];clearTimeout(draftTimer);journalDay=date();journalMonth=journalDay.slice(0,7);clearTaskDrag();commentReviews=[];commentNotifications=[];commentsReady=false;addedGrades.clear();items=[];children=[];points=[];loadedFor='';panel='';selected.clear();reflectionSelection.clear();reflectionBatch=[];lessonSessions=[];sessionDay='';student='';period='';}};
 }
