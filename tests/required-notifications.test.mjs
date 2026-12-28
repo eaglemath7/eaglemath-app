@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const source=fs.readFileSync('academy.js','utf8');
 const items=[{id:'reflection',kind:'reflection',status:'approved',student_id:'student',body:{},updated_at:'2026-09-30'},{id:'comment',kind:'reply',audience:'parent',student_id:'student',body:{text:'parent comment'},updated_at:'2026-09-30'}];
-const ctx={requiredReviews:[],requiredReviewsReady:true,commentReviews:[{comment_id:'comment'}],items,staff:()=>true,admin:()=>true,uid:()=> 'director',c:()=>({state:{schedules:[{studentId:'student',teacherIds:['teacher']}]}}),rows:k=>items.filter(i=>i.kind===k),visibleReflections:()=>items.filter(i=>i.kind==='reflection'),teacher:()=> '확인자',name:()=> '학생',h:String,badge:s=>s,btn:(s,a)=>`${s}:${a}`,reflectionText:()=> 'reflection text',reflectionSelection:new Set(),empty:s=>s};
+const ctx={studentLink:id=>id,returnButton:()=>'',requiredReviews:[],requiredReviewsReady:true,commentReviews:[{comment_id:'comment'}],items,staff:()=>true,admin:()=>true,uid:()=> 'director',c:()=>({state:{schedules:[{studentId:'student',teacherIds:['teacher']}]}}),rows:k=>items.filter(i=>i.kind===k),visibleReflections:()=>items.filter(i=>i.kind==='reflection'),teacher:()=> '확인자',name:()=> '학생',h:String,badge:s=>s,btn:(s,a)=>`${s}:${a}`,reflectionText:()=> 'reflection text',reflectionSelection:new Set(),empty:s=>s};
 vm.createContext(ctx);
 vm.runInContext(source.slice(source.indexOf('  const reviewFor='),source.indexOf('  function parentComments(){')),ctx);
 vm.runInContext(source.slice(source.indexOf('  function notificationRail(){'),source.indexOf('  function render(route)')),ctx);

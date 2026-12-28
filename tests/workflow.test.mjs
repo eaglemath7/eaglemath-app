@@ -203,6 +203,14 @@ let past=await save({kind:'reflection',student_id:S,day:'2020-01-01',status:'sub
 assert.equal(past.day.toISOString().slice(0,10),'2020-01-01');
 await fails(()=>save({...past,day:'2020-01-02'}),/날짜와 수업/);
 await fails(()=>save({kind:'reflection',student_id:S,day:'2099-01-01',status:'draft',body:{period:'미래'}}),/오늘 또는 지난/);
+await as(A);
+past=await save({...past,status:'returned',body:{...past.body,feedback:'어려웠던 문제를 써주세요'}});
+assert.equal(past.status,'returned');
+assert.equal(past.body.learned,'복습');
+await as(S);
+past=await save({...past,status:'submitted',body:{...past.body,learned:'분수 덧셈 오답 복습',feedback:''}});
+assert.equal(past.status,'submitted');
+assert.equal(past.body.feedback,'어려웠던 문제를 써주세요');
 await as(S2);await fails(()=>save({...past,status:'draft'}),/접근 권한/);
 await as(A);past=await save({...past,status:'approved'});
 await as(S);await fails(()=>save({...past,status:'submitted'}),/오늘 또는 지난/);
