@@ -1406,3 +1406,25 @@ body.family-mobile .mobile-only { display:block; }
 }
 
 .login-box > .academy-home-link, .main > .academy-home-link { margin:0 0 10px auto; }
+
+.portfolio {display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
+.portfolio article{padding:12px 0;border-top:1px solid #dce4ef;white-space:pre-line;line-height:1.65}
+.portfolio article b,.portfolio summary{color:#174690;font-weight:750}
+.portfolio summary{cursor:pointer;padding:8px 0}
+.portfolio .toolbar{display:flex;flex-wrap:wrap;gap:8px}
+.portfolio-name.link-button{padding:0;min-height:0;white-space:nowrap;font-size:inherit;line-height:1.3}
+dialog.student-file{background:white;color:#1a304d;border:0;border-radius:16px;width:min(740px,96vw);max-height:90dvh;padding:18px;overflow:auto;overscroll-behavior:contain}
+dialog.student-file::backdrop{background:#10274699}
+.student-file header{display:flex;align-items:center;justify-content:space-between;position:sticky;top:-18px;padding:10px 0;background:white;z-index:1}
+.student-file img,.student-file canvas{width:100%;height:auto}
+.student-file form,.student-file label{display:grid;gap:8px;min-width:0}
+.student-file :is(input,textarea,select){box-sizing:border-box;width:100%;max-width:100%;min-width:0}
+.student-file textarea{min-height:120px}
+.student-file table{width:100%;table-layout:fixed;text-align:center}
+.student-file td,.student-file th{padding:5px 2px;font-size:13px;white-space:normal}
+.student-file td button{padding:5px;font-size:13px}
+.student-file [role=alert]{color:#ad1a27}
+.book-track{position:relative;height:13px;border-radius:5px;background:#e4ebf4;margin:12px 4px}
+.book-track i,.book-track em{position:absolute;background:#174690;height:100%;min-width:1px}
+.book-track em{height:23px;top:-5px;width:3px;background:#c51c26}
+.student-file figure{margin:0}

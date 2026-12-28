@@ -207,4 +207,30 @@ await as(S2);await fails(()=>save({...past,status:'draft'}),/접근 권한/);
 await as(A);past=await save({...past,status:'approved'});
 await as(S);await fails(()=>save({...past,status:'submitted'}),/오늘 또는 지난/);
 
+await db.exec('reset role');
+await db.exec(fs.readFileSync(new URL('../supabase/migrations/202612290001_student_portfolio.sql',import.meta.url),'utf8'));
+const countPortfolio=async table=>(await db.query('select count(*)::int n from '+table)).rows[0].n;
+await as(A);
+await db.query("insert into student_consultations(student_id,day,party,note) values ($1,current_date,'학생','가상 상담')",[S]);
+await db.query("insert into student_book_tracks(student_id,book,completed) values($1,'예시',array[1,3])",[S]);
+const rid=(await db.query("insert into student_term_reports(student_id,year,grade,term,exam,title,score) values($1,2026,'중2',2,'기말고사','가상 평가',87.5) returning id",[S])).rows[0].id;
+await db.query("insert into storage.objects(bucket_id,name) values('term-images',$1)",[rid+'/example.jpg']);
+const photoCount=()=>countPortfolio("storage.objects where bucket_id='term-images'");
+await as(T);
+assert.equal(await countPortfolio('student_consultations'),1);
+await fails(()=>db.query('update student_term_reports set published=true'),/policy/);
+await as(P);
+assert.equal(await countPortfolio('student_consultations'),0);
+assert.equal(await countPortfolio('student_book_tracks'),0);
+assert.equal(await countPortfolio('student_term_reports'),0);
+assert.equal(await photoCount(),0);
+await as(A);await db.exec('update student_term_reports set published=true');
+for(const [account,expected] of [[S,1],[P,1],[S2,0],[U,0]]){
+  await as(account);assert.equal(await countPortfolio('student_term_reports'),expected);
+  assert.equal(await photoCount(),expected);
+  assert.equal(await countPortfolio('student_consultations'),0);
+}
+await as(A);await db.exec('update student_term_reports set published=false');
+await as(P);assert.equal(await photoCount(),0);
+console.log('PASS: private consultations, book progress, family reports and photos');
 await db.close();
